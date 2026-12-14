@@ -19,7 +19,10 @@
              filter: drop-shadow(0 3px 6px #0005);
              background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path d='M1.5,16 Q1.5,9 5,8.5 Q50,0.5 95,8.5 Q98.5,9 98.5,16 L98.5,84 Q98.5,91 95,91.5 Q50,99.5 5,91.5 Q1.5,91 1.5,84 Z' fill='%23141416' stroke='%23e4e4e6' stroke-width='3' vector-effect='non-scaling-stroke' stroke-linejoin='round'/></svg>") center / 100% 100% no-repeat; }
   .preset { position: relative; min-width: 0; aspect-ratio: 1.1; overflow: hidden; border-radius: 4px;
-            background: linear-gradient(#3b3c40, #26272a); box-shadow: inset 0 1px 0 #fff2; color: #eee; }
+            background: linear-gradient(#3b3c40, #26272a); box-shadow: inset 0 1px 0 #fff2; color: #eee;
+            border: 0; padding: 0; display: block; }
+  .preset:hover img, .preset:focus-visible img { filter: brightness(1.15); }
+  .preset:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .preset:nth-child(1) { border-top-left-radius: 8px; }
   .preset:nth-child(3) { border-top-right-radius: 8px; }
   .preset:nth-child(4) { border-bottom-left-radius: 8px; }
@@ -30,10 +33,6 @@
   .preset .art img { object-fit: cover; }
   .num { position: absolute; left: 6px; top: 5px; min-width: 1.4rem; height: 1.4rem; border-radius: 4px;
          background: #1b1c1ecc; color: #d5d7db; font-size: .85rem; font-weight: 700; display: grid; place-items: center; }
-  .edit { position: absolute; right: 5px; top: 5px; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 0;
-          background: #1b1c1ecc; color: #fff; display: grid; place-items: center; padding: 0; }
-  .edit:hover { background: var(--accent); }
-  .edit svg { width: .9rem; height: .9rem; }
   .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 4px; font-size: .72rem; text-align: center;
            background: linear-gradient(transparent, #000c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .label.empty { color: #888; }
@@ -95,7 +94,6 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 let country = (navigator.languages || [navigator.language]).map(l => (l.split('-')[1] || '').toUpperCase())
   .find(r => r.length === 2) || '';
 let presets = [], editing = null, timer, seq = 0;
@@ -129,14 +127,11 @@ function render(state) {
   $('status').className = '';
   $('status').textContent = state.listening ? '' : 'Not connected to the speaker\'s buttons, reconnecting…';
   $('presets').replaceChildren(...presets.map(p => {
-    const tile = el('div', 'preset');
+    const tile = el('button', 'preset');
+    tile.ariaLabel = `Change preset ${p.id}: ${p.name || 'empty'}`;
+    tile.onclick = () => openPicker(p);
     const box = art(p.image, p.name);
     box.append(el('span', 'num', p.id));
-    const edit = el('button', 'edit');
-    edit.innerHTML = PENCIL;
-    edit.title = edit.ariaLabel = `Change preset ${p.id}`;
-    edit.onclick = () => openPicker(p);
-    box.append(edit);
     tile.append(box, el('div', 'label' + (p.name ? '' : ' empty'), p.name || 'Empty'));
     tile.title = p.other ? `${p.name} (${p.other.toLowerCase()}, not a radio preset)` : p.name;
     return tile;

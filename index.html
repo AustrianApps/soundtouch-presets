@@ -14,15 +14,8 @@
   #status.error { color: #dc2626; }
   button { font: inherit; color: inherit; cursor: pointer; }
 
-  /* the speaker seen from the front: silver top panel with the dark 3x2 keypad, grille below */
-  .speaker { border-radius: 150px / 46px; overflow: hidden; box-shadow: 0 14px 30px #0005; }
-  .top { background: linear-gradient(#f1f0ee, #cfcdc9 55%, #b9b6b1); padding: 34px 20px 30px;
-         display: flex; justify-content: center; align-items: center; gap: 10px; border-bottom: 3px solid #1d1d1f; }
-  .grille { height: 54px; background: repeating-linear-gradient(90deg, #2a2a2c 0 2px, #1f1f21 2px 4px);
-            display: grid; place-items: start center; }
-  .grille::after { content: ""; width: 110px; height: 34px; background: #0b0b0c; border-radius: 0 0 8px 8px;
-                   box-shadow: inset 0 -2px 0 #fff2; }
-  .presets { flex: 0 1 430px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 5px;
+  /* the speaker's dark 3x2 keypad with its chrome bezel */
+  .presets { max-width: 430px; margin: 8px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 5px;
              background: #141416; border-radius: 16px; box-shadow: 0 0 0 3px #e9e9ea, 0 0 0 4px #8d8d90, 0 3px 6px 4px #0003; }
   .preset { position: relative; min-width: 0; aspect-ratio: 1.25; overflow: hidden; border-radius: 4px;
             background: linear-gradient(#3b3c40, #26272a); box-shadow: inset 0 1px 0 #fff2; color: #eee; }
@@ -43,7 +36,6 @@
   .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 4px; font-size: .72rem; text-align: center;
            background: linear-gradient(transparent, #000c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .label.empty { color: #888; }
-  @media (max-width: 600px) { .speaker { border-radius: 60px / 30px; } .top { padding: 26px 12px 22px; } }
 
   /* station picker */
   dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0;
@@ -79,12 +71,7 @@
 <main>
   <h1>SoundTouch presets</h1>
   <p id="status">Connecting to speaker…</p>
-  <div class="speaker">
-    <div class="top">
-      <div class="presets" id="presets"></div>
-    </div>
-    <div class="grille"></div>
-  </div>
+  <div class="presets" id="presets"></div>
 </main>
 
 <dialog id="picker">

@@ -8,5 +8,7 @@ services:
       SPEAKER_HOST: <speaker-ip>
       # Address under which the speaker reaches this container (NAS IP + published port)
       PUBLIC_URL: http://<docker-host-ip>:42085
+      # Station picker starts with the most popular stations of this country
+      COUNTRY: AT
     ports:
       - "42085:8080"

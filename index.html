@@ -5,101 +5,141 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SoundTouch presets</title>
 <style>
-  :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --bg: Canvas; }
+  :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --muted: #888; }
   * { box-sizing: border-box; }
-  body { font: 16px/1.4 system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 0; padding: 32px 16px 48px; }
+  main { max-width: 900px; margin: 0 auto; }
   h1 { font-size: 1.4rem; margin: 0 0 4px; }
-  #status { color: #888; margin: 0 0 24px; font-size: .9rem; }
-  .row { display: grid; grid-template-columns: 2.2rem 1fr; gap: 0 8px; margin-bottom: 14px; }
-  .num { width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 1px solid var(--line);
-         display: grid; place-items: center; font-weight: 600; }
-  .field { position: relative; }
-  input { width: 100%; font: inherit; color: inherit; background: transparent; }
-  .name { padding: 6px 10px; height: 2.2rem; border: 1px solid var(--line); border-radius: 6px; }
-  .url { border: 0; padding: 2px 10px; font-size: .8rem; color: #888; outline-offset: 0; }
-  .other { font-size: .8rem; color: #888; padding: 2px 10px; }
-  .results { position: absolute; z-index: 1; left: 0; right: 0; top: 2.3rem; margin: 0; padding: 4px; list-style: none;
-             background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
-             box-shadow: 0 6px 20px #0003; max-height: 18rem; overflow: auto; }
-  .results:empty { display: none; }
-  .results li { padding: 6px 8px; border-radius: 4px; cursor: pointer; }
-  .results li:hover, .results li.active { background: #8883; }
-  .results small { color: #888; margin-left: 6px; }
-  button { font: inherit; padding: 8px 20px; border: 0; border-radius: 6px; background: var(--accent);
-           color: #fff; cursor: pointer; margin-left: calc(2.2rem + 8px); }
-  button:disabled { opacity: .5; cursor: default; }
-  #msg { margin-left: 12px; font-size: .9rem; }
-  #msg.error { color: #dc2626; }
+  #status { color: var(--muted); margin: 0 0 28px; font-size: .9rem; }
+  #status.error { color: #dc2626; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+
+  /* the speaker's top panel: six preset buttons in one row */
+  .device { background: linear-gradient(#2b2d31, #1b1c1f); border-radius: 22px; padding: 22px 20px 18px;
+            box-shadow: 0 10px 30px #0004, inset 0 1px 0 #fff2; color: #eee; }
+  .presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+  .preset { position: relative; min-width: 0; text-align: center; }
+  .art { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #3a3d43;
+         box-shadow: 0 2px 0 #000a, inset 0 1px 0 #fff2; display: grid; place-items: center; }
+  .art img { width: 100%; height: 100%; object-fit: cover; background: #fff; }
+  .art .initials { font-size: 1.6rem; font-weight: 700; color: #9aa0a8; }
+  .num { position: absolute; left: 6px; top: 6px; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+         background: #000b; color: #fff; font-size: .85rem; font-weight: 700; display: grid; place-items: center; }
+  .edit { position: absolute; right: 6px; top: 6px; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 0;
+          background: #000b; color: #fff; display: grid; place-items: center; padding: 0; }
+  .edit:hover { background: var(--accent); }
+  .edit svg { width: 1rem; height: 1rem; }
+  .label { margin-top: 8px; font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .label.empty { color: #777; }
+  .sub { font-size: .7rem; color: #888; }
+  @media (max-width: 640px) { .presets { grid-template-columns: repeat(3, 1fr); } }
+
+  /* station picker */
+  dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0;
+           background: Canvas; color: CanvasText; }
+  dialog[open] { display: flex; flex-direction: column; }
+  .bar { display: flex; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .bar h2 { font-size: 1.1rem; margin: 0; white-space: nowrap; }
+  .bar input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid var(--line);
+               border-radius: 8px; background: transparent; color: inherit; }
+  .plain { border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 8px 14px; white-space: nowrap; }
+  .plain:hover { border-color: var(--accent); }
+  .body { flex: 1; overflow: auto; padding: 16px 20px 28px; }
+  #hint { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
+  #hint.error { color: #dc2626; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+  .card { text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 0; overflow: hidden;
+          background: transparent; display: flex; flex-direction: column; }
+  .card:hover, .card:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); outline: 0; }
+  .card .art { border-radius: 0; box-shadow: none; aspect-ratio: 16 / 10; background: #8882; }
+  .card .art img { object-fit: contain; background: transparent; padding: 10px; }
+  .card .info { padding: 10px 12px 12px; }
+  .card .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .meta { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+  .card .tags { font-size: .75rem; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .custom { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); align-items: center; }
+  .custom input { flex: 1 1 180px; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid var(--line);
+                  border-radius: 8px; background: transparent; color: inherit; }
+  .custom span { font-size: .85rem; color: var(--muted); }
+  .danger:hover { border-color: #dc2626; color: #dc2626; }
 </style>
 </head>
 <body>
-<h1>SoundTouch presets</h1>
-<p id="status">Connecting to speaker…</p>
-<form id="form" autocomplete="off">
-  <div id="rows"></div>
-  <button id="save" disabled>Save</button><span id="msg"></span>
-</form>
+<main>
+  <h1>SoundTouch presets</h1>
+  <p id="status">Connecting to speaker…</p>
+  <div class="device"><div class="presets" id="presets"></div></div>
+</main>
+
+<dialog id="picker">
+  <div class="bar">
+    <h2 id="pickerTitle"></h2>
+    <input id="q" type="search" placeholder="Search radio stations…" autocomplete="off" aria-label="Search radio stations">
+    <button class="plain" id="close">Close</button>
+  </div>
+  <div class="body">
+    <p id="hint"></p>
+    <div class="cards" id="cards"></div>
+  </div>
+  <form class="custom" id="custom">
+    <span>Custom stream:</span>
+    <input id="cName" placeholder="Name" maxlength="60" aria-label="Custom station name">
+    <input id="cUrl" type="url" placeholder="http://… stream URL" required aria-label="Custom stream URL">
+    <button class="plain">Use URL</button>
+    <button class="plain danger" type="button" id="clear">Clear preset</button>
+  </form>
+</dialog>
+
 <script>
-const rows = document.getElementById('rows'), msg = document.getElementById('msg'),
-      save = document.getElementById('save'), statusEl = document.getElementById('status');
+const $ = id => document.getElementById(id);
+const PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+let country = (navigator.languages || [navigator.language]).map(l => (l.split('-')[1] || '').toUpperCase())
+  .find(r => r.length === 2) || '';
+let presets = [], editing = null, timer, seq = 0;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function art(image, name) {
+  const box = el('div', 'art');
+  const initials = () => box.replaceChildren(el('span', 'initials',
+    (name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '–'));
+  if (image) {
+    const img = new Image();
+    img.alt = '';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = initials;
+    img.src = image;
+    box.append(img);
+  } else initials();
+  return box;
+}
 
 function render(state) {
-  statusEl.textContent = `${state.speaker} · ${state.type} · ${state.host} · ` +
+  presets = state.presets;
+  country = state.country || country;
+  $('status').className = '';
+  $('status').textContent = `${state.speaker} · ${state.type} · ` +
     (state.listening ? 'listening for preset buttons' : 'NOT listening for preset buttons (reconnecting)');
-  rows.replaceChildren();
-  for (const p of state.presets) {
-    const row = document.createElement('div');
-    row.className = 'row';
-    row.innerHTML = `<div class="num">${p.id}</div>
-      <div class="field">
-        <input class="name" placeholder="Search radio station…" maxlength="60" aria-label="Preset ${p.id} station">
-        <ul class="results"></ul>
-        <input class="url" type="url" placeholder="or paste a stream URL" aria-label="Preset ${p.id} stream URL">
-      </div>`;
-    const name = row.querySelector('.name'), url = row.querySelector('.url'), list = row.querySelector('.results');
-    name.value = p.name;
-    url.value = p.url;
-    if (p.other) {
-      const note = document.createElement('div');
-      note.className = 'other';
-      note.textContent = `Currently: ${p.other}. Kept unless you pick a station.`;
-      row.querySelector('.field').append(note);
-    }
-    attachSearch(name, url, list);
-    rows.append(row);
-  }
-  save.disabled = false;
+  $('presets').replaceChildren(...presets.map(p => {
+    const tile = el('div', 'preset');
+    const box = art(p.image, p.name);
+    box.append(el('span', 'num', p.id));
+    const edit = el('button', 'edit');
+    edit.innerHTML = PENCIL;
+    edit.title = edit.ariaLabel = `Change preset ${p.id}`;
+    edit.onclick = () => openPicker(p);
+    box.append(edit);
+    tile.append(box, el('div', 'label' + (p.name ? '' : ' empty'), p.name || 'Empty'));
+    if (p.other) tile.append(el('div', 'sub', p.other.toLowerCase() + ' · not radio'));
+    return tile;
+  }));
 }
-
-function attachSearch(name, url, list) {
-  let timer, seq = 0;
-  const close = () => list.replaceChildren();
-  name.addEventListener('input', () => {
-    clearTimeout(timer);
-    const q = name.value.trim();
-    if (q.length < 2) return close();
-    timer = setTimeout(async () => {
-      const mine = ++seq;
-      let found = [];
-      try { found = await call('/api/search?q=' + encodeURIComponent(q)); } catch (e) {}
-      if (mine !== seq) return;
-      list.replaceChildren(...found.map(s => {
-        const li = document.createElement('li');
-        li.textContent = s.name;
-        const info = document.createElement('small');
-        info.textContent = [s.country, s.codec, s.bitrate ? s.bitrate + 'k' : ''].filter(Boolean).join(' · ');
-        li.append(info);
-        // mousedown fires before the input's blur closes the list
-        li.addEventListener('mousedown', e => { e.preventDefault(); name.value = s.name; url.value = s.url; close(); });
-        return li;
-      }));
-    }, 300);
-  });
-  name.addEventListener('blur', () => { seq++; clearTimeout(timer); close(); });
-  name.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-}
-
-function show(text, error) { msg.textContent = text; msg.className = error ? 'error' : ''; }
 
 async function call(url, options) {
   const res = await fetch(url, options);
@@ -108,19 +148,69 @@ async function call(url, options) {
   return data;
 }
 
-document.getElementById('form').addEventListener('submit', async e => {
-  e.preventDefault();
-  save.disabled = true;
-  show('Saving…');
-  const presets = [...rows.children].map((row, i) => ({
-    id: i + 1, name: row.querySelector('.name').value, url: row.querySelector('.url').value }));
+function openPicker(p) {
+  editing = p;
+  $('pickerTitle').textContent = `Preset ${p.id}`;
+  $('q').value = '';
+  $('cName').value = p.url ? p.name : '';
+  $('cUrl').value = p.url;
+  $('clear').hidden = !p.name;
+  $('picker').showModal();
+  $('q').focus();
+  search();
+}
+
+async function search() {
+  const q = $('q').value.trim(), mine = ++seq;
+  const hint = $('hint');
+  hint.className = '';
+  hint.textContent = 'Loading…';
+  let found;
   try {
-    render(await call('/api/presets', { method: 'POST', body: JSON.stringify(presets) }));
-    show('Saved.');
-  } catch (err) { show(err.message, true); save.disabled = false; }
+    found = await call(`/api/search?q=${encodeURIComponent(q)}&country=${country}`);
+  } catch (err) {
+    if (mine === seq) { hint.className = 'error'; hint.textContent = err.message; $('cards').replaceChildren(); }
+    return;
+  }
+  if (mine !== seq) return;
+  hint.textContent = q ? `${found.length} result${found.length === 1 ? '' : 's'} for “${q}”`
+    : country ? `Most popular stations in ${country}` : 'Most popular stations';
+  $('cards').replaceChildren(...found.map(s => {
+    const card = el('button', 'card');
+    card.type = 'button';
+    const info = el('div', 'info');
+    info.append(el('div', 'title', s.name),
+      el('div', 'meta', [s.country, s.codec, s.bitrate ? s.bitrate + ' kbit/s' : '', s.votes ? '♥ ' + s.votes : '']
+        .filter(Boolean).join(' · ')));
+    if (s.tags.length) info.append(el('div', 'tags', s.tags.join(', ')));
+    card.append(art(s.image, s.name), info);
+    card.title = s.url;
+    card.onclick = () => store({ name: s.name, url: s.url, image: s.image });
+    return card;
+  }));
+}
+
+async function store(preset) {
+  const hint = $('hint');
+  hint.className = '';
+  hint.textContent = 'Saving…';
+  try {
+    render(await call(`/api/preset/${editing.id}`, { method: 'POST', body: JSON.stringify(preset) }));
+    $('picker').close();
+  } catch (err) { hint.className = 'error'; hint.textContent = err.message; }
+}
+
+$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
+$('close').onclick = () => $('picker').close();
+$('clear').onclick = () => store({ url: '' });
+$('custom').addEventListener('submit', e => {
+  e.preventDefault();
+  const url = $('cUrl').value.trim();
+  // keep the artwork when only the name of the current station is edited
+  store({ name: $('cName').value, url, image: url === editing.url ? editing.image : '' });
 });
 
-call('/api/state').then(render).catch(err => { statusEl.textContent = err.message; });
+call('/api/state').then(render).catch(err => { $('status').className = 'error'; $('status').textContent = err.message; });
 </script>
 </body>
 </html>

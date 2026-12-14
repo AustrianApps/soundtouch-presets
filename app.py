@@ -25,6 +25,8 @@ SPEAKER = os.environ.get("SPEAKER_HOST", "").strip()
 PORT = int(os.environ.get("PORT", "8080"))
 # Base URL under which the *speaker* can reach this service.
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
+# Country whose most popular stations the picker shows first (ISO code, e.g. AT).
+COUNTRY = os.environ.get("COUNTRY", "").strip().upper()[:2]
 # Same format the "ST Remote" Android app uses, so existing presets keep working.
 PREFIX = "stremote://radio?url="
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,54 +66,46 @@ def parse_item(item):
 
 def get_presets():
     root = ET.fromstring(api("/presets"))
-    slots = {i: {"id": i, "name": "", "url": "", "other": ""} for i in range(1, 7)}
+    slots = {i: {"id": i, "name": "", "url": "", "image": "", "other": ""} for i in range(1, 7)}
     for p in root.findall("preset"):
         i = int(p.get("id", "0"))
         if i not in slots:
             continue
-        name, url, source = parse_item(p.find("ContentItem"))
+        item = p.find("ContentItem")
+        name, url, source = parse_item(item)
+        slots[i]["image"] = (item.findtext("containerArt") or "") if item is not None else ""
         if url is not None:
             slots[i].update(name=name, url=url)
         else:
-            slots[i]["other"] = "%s (%s)" % (name or "?", source)
+            slots[i].update(name=name or "?", other=source)
     return [slots[i] for i in range(1, 7)]
 
 
-def store_preset(i, name, url):
+def store_preset(i, name, url, image):
     loc = "%s%s&name=%s" % (PREFIX, url, name)
     api("/storePreset",
         '<preset id="%d"><ContentItem source="TUNEIN" type="stationurl" location=%s '
         'sourceAccount="" isPresetable="true"><itemName>%s</itemName>'
-        "<containerArt></containerArt></ContentItem></preset>"
-        % (i, quoteattr(loc), escape(name)))
+        "<containerArt>%s</containerArt></ContentItem></preset>"
+        % (i, quoteattr(loc), escape(name), escape(image)))
 
 
-def remove_preset(i):
-    api("/removePreset", '<preset id="%d"></preset>' % i)
-
-
-def save_presets(wanted):
-    current = {p["id"]: p for p in get_presets()}
-    changed = []
-    for w in wanted:
-        i = int(w["id"])
-        name, url = str(w.get("name", "")).strip(), str(w.get("url", "")).strip()
-        cur = current.get(i)
-        if cur is None:
-            raise ValueError("invalid preset number %r" % i)
-        if url:
-            if not url.lower().startswith(("http://", "https://")):
-                raise ValueError("Preset %d: stream URL must start with http:// or https://" % i)
-            name = name or "Preset %d" % i
-            if (name, url) != (cur["name"], cur["url"]):
-                store_preset(i, name, url)
-                changed.append(i)
-        elif cur["url"]:
-            # A radio preset was cleared. Presets of other kinds are left alone.
-            remove_preset(i)
-            changed.append(i)
-    log("saved presets, changed:", changed)
-    return changed
+def save_preset(i, wanted):
+    if i not in range(1, 7):
+        raise ValueError("invalid preset number %r" % i)
+    name = str(wanted.get("name", "")).strip()[:60]
+    url = str(wanted.get("url", "")).strip()
+    image = str(wanted.get("image", "")).strip()
+    if not url:
+        api("/removePreset", '<preset id="%d"></preset>' % i)
+        log("cleared preset", i)
+        return
+    if not url.lower().startswith(("http://", "https://")):
+        raise ValueError("Stream URL must start with http:// or https://")
+    if not image.lower().startswith(("http://", "https://")):
+        image = ""
+    store_preset(i, name or "Preset %d" % i, url, image)
+    log("stored preset", i, name, url)
 
 
 # ---------- playback via UPnP AVTransport (port 8091) ----------
@@ -267,16 +261,22 @@ def open_stream(url, depth=0):
 
 # ---------- station search (radio-browser.info) ----------
 
-def search_stations(query):
+def search_stations(query, country):
+    params = {"hidebroken": "true", "order": "clickcount", "reverse": "true", "limit": 60}
+    if query:
+        params["name"] = query
+    elif country:
+        params["countrycode"] = country
     url = ("https://all.api.radio-browser.info/json/stations/search?"
-           + urllib.parse.urlencode({"name": query, "hidebroken": "true", "order": "clickcount",
-                                     "reverse": "true", "limit": 12}))
+           + urllib.parse.urlencode(params))
     req = urllib.request.Request(url, headers={"User-Agent": "soundtouch-presets/1.0"})
     with urllib.request.urlopen(req, timeout=10) as r:
         found = json.load(r)
     return [{"name": s.get("name", "").strip(), "url": s.get("url_resolved") or s.get("url", ""),
-             "codec": s.get("codec", ""), "bitrate": s.get("bitrate", 0),
-             "country": s.get("countrycode", "")}
+             "image": s.get("favicon", ""), "codec": s.get("codec", ""),
+             "bitrate": s.get("bitrate", 0), "country": s.get("countrycode", ""),
+             "tags": [t.strip() for t in s.get("tags", "").split(",") if t.strip()][:4],
+             "votes": s.get("votes", 0)}
             for s in found if s.get("hls") != 1]
 
 
@@ -303,6 +303,7 @@ class Handler(BaseHTTPRequestHandler):
                 "host": SPEAKER,
                 "listening": listener_state["connected"],
                 "relay": public_url(),
+                "country": COUNTRY,
                 "presets": get_presets()}
 
     def relay(self, head_only=False):
@@ -344,9 +345,11 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(HERE, "index.html"), "rb") as f:
                 self.reply(200, f.read(), "text/html; charset=utf-8")
         elif self.path.startswith("/api/search?"):
-            q = urllib.parse.parse_qs(self.path.split("?", 1)[1]).get("q", [""])[0].strip()
+            args = urllib.parse.parse_qs(self.path.split("?", 1)[1])
+            q = args.get("q", [""])[0].strip()
+            country = args.get("country", [""])[0].strip().upper()[:2]
             try:
-                self.reply(200, search_stations(q) if len(q) >= 2 else [])
+                self.reply(200, search_stations(q, country))
             except Exception as e:
                 self.reply(502, {"error": "Station search failed: %s" % e})
         elif self.path == "/api/state":
@@ -358,11 +361,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path != "/api/presets":
+        if not self.path.startswith("/api/preset/"):
             return self.reply(404, {"error": "not found"})
         try:
             wanted = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
-            save_presets(wanted)
+            save_preset(int(self.path.rsplit("/", 1)[1]), wanted)
             self.reply(200, self.state())
         except ValueError as e:
             self.reply(400, {"error": str(e)})

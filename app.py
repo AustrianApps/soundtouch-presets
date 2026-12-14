@@ -11,13 +11,16 @@ import base64
 import json
 import os
 import select
+import signal
 import socket
 import struct
 import threading
 import time
 import urllib.parse
 import urllib.request
+import zlib
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape, quoteattr
 
@@ -241,9 +244,9 @@ def listen_forever():
 
 # ---------- stream relay ----------
 
-def open_stream(url, depth=0):
+def open_stream(url, depth=0, timeout=15):
     req = urllib.request.Request(url, headers={"User-Agent": "soundtouch-presets/1.0"})
-    up = urllib.request.urlopen(req, timeout=15)
+    up = urllib.request.urlopen(req, timeout=timeout)
     ctype = (up.headers.get("Content-Type") or "audio/mpeg").split(";")[0].strip().lower()
     path = url.split("?")[0].lower()
     is_playlist = ("mpegurl" in ctype or "scpls" in ctype or ctype.startswith("text/")
@@ -254,9 +257,69 @@ def open_stream(url, depth=0):
         for line in text.splitlines():
             line = line.strip().split("=", 1)[-1] if line.lower().startswith("file") else line.strip()
             if line.lower().startswith(("http://", "https://")):
-                return open_stream(line, depth + 1)
+                return open_stream(line, depth + 1, timeout)
         raise ValueError("no stream URL found in playlist")
     return up, ctype
+
+
+def check_stream(url):
+    """Error text if the station cannot be played right now, else ''."""
+    try:
+        up, ctype = open_stream(url, timeout=8)
+        try:
+            if not (ctype.startswith(("audio/", "video/"))
+                    or ctype in ("application/ogg", "application/octet-stream")):
+                return "not an audio stream (%s)" % ctype
+            if not up.read(2048):
+                return "stream sends no data"
+        finally:
+            up.close()
+    except Exception as e:
+        return str(e) or type(e).__name__
+    return ""
+
+
+def check_presets():
+    radio = [p for p in get_presets() if p["url"]]
+    with ThreadPoolExecutor(6) as pool:
+        errors = list(pool.map(check_stream, [p["url"] for p in radio]))
+    return {str(p["id"]): {"url": p["url"], "error": e} for p, e in zip(radio, errors)}
+
+
+# ---------- home screen icon ----------
+
+def icon(size):
+    """PNG of the 3x2 keypad."""
+    pad, gap = round(size * 0.2), max(2, round(size * 0.03))
+    key = (size - 2 * pad - 2 * gap) // 3
+    top = (size - 2 * key - gap) // 2
+    bg, fg, hot = b"\x14\x14\x16", b"\x4a\x4c\x52", b"\x25\x63\xeb"
+
+    def row(y):
+        r = (y - top) // (key + gap)
+        if y < top or r > 1 or (y - top) % (key + gap) >= key:
+            return bg * size
+        cells = [(hot if (r, c) == (0, 0) else fg) * key for c in range(3)]
+        line = bg * pad + (bg * gap).join(cells)
+        return line + bg * (size - len(line) // 3)
+
+    raw = b"".join(b"\0" + row(y) for y in range(size))
+
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+ICONS = {"/icon-192.png": 192, "/icon-512.png": 512, "/apple-touch-icon.png": 180}
+MANIFEST = {"name": "SoundTouch presets", "short_name": "SoundTouch", "start_url": "/",
+            "display": "standalone", "background_color": "#141416", "theme_color": "#141416",
+            "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png",
+                       "purpose": "any maskable"},
+                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png",
+                       "purpose": "any maskable"}]}
 
 
 # ---------- station search (radio-browser.info) ----------
@@ -352,6 +415,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, search_stations(q, country))
             except Exception as e:
                 self.reply(502, {"error": "Station search failed: %s" % e})
+        elif self.path == "/manifest.webmanifest":
+            self.reply(200, json.dumps(MANIFEST).encode(), "application/manifest+json")
+        elif self.path in ICONS:
+            self.reply(200, icon(ICONS[self.path]), "image/png")
+        elif self.path == "/api/check":
+            try:
+                self.reply(200, check_presets())
+            except Exception as e:
+                self.reply(502, {"error": "Speaker %s not reachable: %s" % (SPEAKER, e)})
         elif self.path == "/api/state":
             try:
                 self.reply(200, self.state())
@@ -376,6 +448,8 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if not SPEAKER:
         raise SystemExit("Set SPEAKER_HOST to the speaker's IP address or hostname.")
+    # As PID 1 in a container SIGTERM is ignored by default; exit at once on "docker stop".
+    signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
     threading.Thread(target=listen_forever, daemon=True).start()
     log("web interface on port", PORT)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

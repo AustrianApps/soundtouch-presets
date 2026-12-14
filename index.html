@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SoundTouch presets</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#141416">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SoundTouch">
 <style>
   :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --muted: #888; }
   * { box-sizing: border-box; }
@@ -37,6 +44,15 @@
   .preset:nth-child(-n+3) .num { top: 28px; }
   .preset:nth-child(n+4) .label { padding-bottom: 26px; }
   .label.empty { color: #888; }
+  .preset.broken img { filter: grayscale(1) brightness(.4); }
+  .preset.broken .art::after { content: "Offline"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+                               background: #dc2626; color: #fff; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+
+  #install { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 430px; margin: 0 auto; gap: 10px; align-items: center;
+             padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: Canvas; box-shadow: 0 4px 16px #0004; font-size: .9rem; }
+  #install:not([hidden]) { display: flex; }
+  #install span { flex: 1; }
+  #install .plain { padding: 6px 12px; }
 
   /* station picker */
   dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0;
@@ -74,6 +90,12 @@
   <p id="status"></p>
 </main>
 
+<div id="install" hidden>
+  <span id="installText"></span>
+  <button class="plain" id="installYes">Install</button>
+  <button class="plain" id="installNo" aria-label="Dismiss">✕</button>
+</div>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="bezel" clipPathUnits="objectBoundingBox"><path d="M0.015,0.16 Q0.015,0.09 0.05,0.085 Q0.5,0.005 0.95,0.085 Q0.985,0.09 0.985,0.16 L0.985,0.84 Q0.985,0.91 0.95,0.915 Q0.5,0.995 0.05,0.915 Q0.015,0.91 0.015,0.84 Z"/></clipPath></svg>
 
 <dialog id="picker">
@@ -99,7 +121,7 @@
 const $ = id => document.getElementById(id);
 let country = (navigator.languages || [navigator.language]).map(l => (l.split('-')[1] || '').toUpperCase())
   .find(r => r.length === 2) || '';
-let presets = [], editing = null, timer, seq = 0;
+let presets = [], editing = null, timer, seq = 0, health = {};
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -137,8 +159,19 @@ function render(state) {
     box.append(el('span', 'num', p.id));
     tile.append(box, el('div', 'label' + (p.name ? '' : ' empty'), p.name || 'Empty'));
     tile.title = p.other ? `${p.name} (${p.other.toLowerCase()}, not a radio preset)` : p.name;
+    const h = health[p.id];
+    if (h && h.url === p.url && h.error) {
+      tile.classList.add('broken');
+      tile.title = `${p.name} is offline: ${h.error}`;
+      tile.ariaLabel += ' (offline)';
+    }
     return tile;
   }));
+}
+
+async function check() {
+  try { health = await call('/api/check'); } catch { return; }
+  render({ presets, country, listening: !$('status').textContent });
 }
 
 async function call(url, options) {
@@ -197,6 +230,7 @@ async function store(preset) {
   try {
     render(await call(`/api/preset/${editing.id}`, { method: 'POST', body: JSON.stringify(preset) }));
     $('picker').close();
+    check();
   } catch (err) { hint.className = 'error'; hint.textContent = err.message; }
 }
 
@@ -210,7 +244,31 @@ $('custom').addEventListener('submit', e => {
   store({ name: $('cName').value, url, image: url === editing.url ? editing.image : '' });
 });
 
-call('/api/state').then(render).catch(err => { $('status').className = 'error'; $('status').textContent = err.message; });
+// add to home screen: native prompt where the browser offers one, otherwise a hint on phones
+let installEvent = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function offerInstall() {
+  if (standalone || localStorage.installDismissed) return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (!installEvent && !matchMedia('(pointer: coarse)').matches) return;
+  $('installText').textContent = installEvent ? 'Add SoundTouch presets to your home screen'
+    : ios ? 'Add to home screen: tap Share, then “Add to Home Screen”'
+    : 'Add to home screen: open the browser menu ⋮, then “Add to Home screen”';
+  $('installYes').hidden = !installEvent;
+  $('install').hidden = false;
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; offerInstall(); });
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+$('installYes').onclick = async () => {
+  $('install').hidden = true;
+  installEvent.prompt();
+  await installEvent.userChoice;
+  installEvent = null;
+};
+$('installNo').onclick = () => { localStorage.installDismissed = 1; $('install').hidden = true; };
+offerInstall();
+
+call('/api/state').then(render).then(check).catch(err => { $('status').className = 'error'; $('status').textContent = err.message; });
 </script>
 </body>
 </html>

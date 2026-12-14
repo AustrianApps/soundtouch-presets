@@ -15,26 +15,27 @@
   button { font: inherit; color: inherit; cursor: pointer; }
 
   /* the speaker's dark 3x2 keypad; the bezel's sides are straight, top and bottom bow out slightly */
-  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 26px 12px;
-             filter: drop-shadow(0 3px 6px #0005);
-             background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path d='M1.5,16 Q1.5,9 5,8.5 Q50,0.5 95,8.5 Q98.5,9 98.5,16 L98.5,84 Q98.5,91 95,91.5 Q50,99.5 5,91.5 Q1.5,91 1.5,84 Z' fill='%23141416' stroke='%23e4e4e6' stroke-width='3' vector-effect='non-scaling-stroke' stroke-linejoin='round'/></svg>") center / 100% 100% no-repeat; }
-  .preset { position: relative; min-width: 0; aspect-ratio: 1.1; overflow: hidden; border-radius: 4px;
+  /* keys run right up to the bezel and are cut off by its shape */
+  main { filter: drop-shadow(0 3px 6px #0005); }
+  .presets { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
+             background: #141416; clip-path: url(#bezel); }
+  .presets::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                    background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path d='M1.5,16 Q1.5,9 5,8.5 Q50,0.5 95,8.5 Q98.5,9 98.5,16 L98.5,84 Q98.5,91 95,91.5 Q50,99.5 5,91.5 Q1.5,91 1.5,84 Z' fill='none' stroke='%23e4e4e6' stroke-width='7' vector-effect='non-scaling-stroke' stroke-linejoin='round'/></svg>") center / 100% 100% no-repeat; }
+  .preset { position: relative; min-width: 0; aspect-ratio: 0.95; overflow: hidden; border-radius: 4px;
             background: linear-gradient(#3b3c40, #26272a); box-shadow: inset 0 1px 0 #fff2; color: #eee;
             border: 0; padding: 0; display: block; }
   .preset:hover img, .preset:focus-visible img { filter: brightness(1.15); }
   .preset:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .preset:nth-child(1) { border-top-left-radius: 8px; }
-  .preset:nth-child(3) { border-top-right-radius: 8px; }
-  .preset:nth-child(4) { border-bottom-left-radius: 8px; }
-  .preset:nth-child(6) { border-bottom-right-radius: 8px; }
   .art { position: relative; width: 100%; height: 100%; overflow: hidden; display: grid; place-items: center; }
   .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .art .initials { font-size: 1.6rem; font-weight: 700; color: #7d8189; }
   .preset .art img { object-fit: cover; }
-  .num { position: absolute; left: 6px; top: 5px; min-width: 1.4rem; height: 1.4rem; border-radius: 4px;
+  .num { position: absolute; left: 10px; top: 5px; min-width: 1.4rem; height: 1.4rem; border-radius: 4px;
          background: #1b1c1ecc; color: #d5d7db; font-size: .85rem; font-weight: 700; display: grid; place-items: center; }
-  .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 4px; font-size: .72rem; text-align: center;
+  .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 13px 4px; font-size: .72rem; text-align: center;
            background: linear-gradient(transparent, #000c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preset:nth-child(-n+3) .num { top: 28px; }
+  .preset:nth-child(n+4) .label { padding-bottom: 26px; }
   .label.empty { color: #888; }
 
   /* station picker */
@@ -72,6 +73,8 @@
   <div class="presets" id="presets"></div>
   <p id="status"></p>
 </main>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="bezel" clipPathUnits="objectBoundingBox"><path d="M0.015,0.16 Q0.015,0.09 0.05,0.085 Q0.5,0.005 0.95,0.085 Q0.985,0.09 0.985,0.16 L0.985,0.84 Q0.985,0.91 0.95,0.915 Q0.5,0.995 0.05,0.915 Q0.015,0.91 0.015,0.84 Z"/></clipPath></svg>
 
 <dialog id="picker">
   <div class="bar">

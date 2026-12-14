@@ -240,8 +240,9 @@ $('clear').onclick = () => store({ url: '' });
 $('custom').addEventListener('submit', e => {
   e.preventDefault();
   const url = $('cUrl').value.trim();
-  // keep the artwork when only the name of the current station is edited
-  store({ name: $('cName').value, url, image: url === editing.url ? editing.image : '' });
+  // editing the current station keeps its artwork; a new name and a new URL is another station
+  const name = $('cName').value;
+  store({ name, url, image: url === editing.url || name.trim() === editing.name ? editing.image : '' });
 });
 
 // add to home screen: native prompt where the browser offers one, otherwise a hint on phones

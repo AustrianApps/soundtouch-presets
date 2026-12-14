@@ -144,9 +144,11 @@ def play(slot, name):
             'xmlns:dc="http://purl.org/dc/elements/1.1/" '
             'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
             '<item id="0" parentID="-1" restricted="1"><dc:title>%s</dc:title>'
+            "<dc:creator>Preset %d</dc:creator><upnp:artist>Preset %d</upnp:artist>"
+            "<upnp:album>Internet radio</upnp:album>"
             "<upnp:class>object.item.audioItem.audioBroadcast</upnp:class>"
             '<res protocolInfo="http-get:*:audio/mpeg:*">%s</res></item></DIDL-Lite>'
-            % (escape(name), escape(url)))
+            % (escape(name), slot, slot, escape(url)))
     soap("SetAVTransportURI",
          "<CurrentURI>%s</CurrentURI><CurrentURIMetaData>%s</CurrentURIMetaData>"
          % (escape(url), escape(didl)))

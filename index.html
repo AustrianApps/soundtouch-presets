@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoundTouch presets</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --bg: Canvas; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.4 system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  #status { color: #888; margin: 0 0 24px; font-size: .9rem; }
+  .row { display: grid; grid-template-columns: 2.2rem 1fr; gap: 0 8px; margin-bottom: 14px; }
+  .num { width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 1px solid var(--line);
+         display: grid; place-items: center; font-weight: 600; }
+  .field { position: relative; }
+  input { width: 100%; font: inherit; color: inherit; background: transparent; }
+  .name { padding: 6px 10px; height: 2.2rem; border: 1px solid var(--line); border-radius: 6px; }
+  .url { border: 0; padding: 2px 10px; font-size: .8rem; color: #888; outline-offset: 0; }
+  .other { font-size: .8rem; color: #888; padding: 2px 10px; }
+  .results { position: absolute; z-index: 1; left: 0; right: 0; top: 2.3rem; margin: 0; padding: 4px; list-style: none;
+             background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+             box-shadow: 0 6px 20px #0003; max-height: 18rem; overflow: auto; }
+  .results:empty { display: none; }
+  .results li { padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+  .results li:hover, .results li.active { background: #8883; }
+  .results small { color: #888; margin-left: 6px; }
+  button { font: inherit; padding: 8px 20px; border: 0; border-radius: 6px; background: var(--accent);
+           color: #fff; cursor: pointer; margin-left: calc(2.2rem + 8px); }
+  button:disabled { opacity: .5; cursor: default; }
+  #msg { margin-left: 12px; font-size: .9rem; }
+  #msg.error { color: #dc2626; }
+</style>
+</head>
+<body>
+<h1>SoundTouch presets</h1>
+<p id="status">Connecting to speaker…</p>
+<form id="form" autocomplete="off">
+  <div id="rows"></div>
+  <button id="save" disabled>Save</button><span id="msg"></span>
+</form>
+<script>
+const rows = document.getElementById('rows'), msg = document.getElementById('msg'),
+      save = document.getElementById('save'), statusEl = document.getElementById('status');
+
+function render(state) {
+  statusEl.textContent = `${state.speaker} · ${state.type} · ${state.host} · ` +
+    (state.listening ? 'listening for preset buttons' : 'NOT listening for preset buttons (reconnecting)');
+  rows.replaceChildren();
+  for (const p of state.presets) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<div class="num">${p.id}</div>
+      <div class="field">
+        <input class="name" placeholder="Search radio station…" maxlength="60" aria-label="Preset ${p.id} station">
+        <ul class="results"></ul>
+        <input class="url" type="url" placeholder="or paste a stream URL" aria-label="Preset ${p.id} stream URL">
+      </div>`;
+    const name = row.querySelector('.name'), url = row.querySelector('.url'), list = row.querySelector('.results');
+    name.value = p.name;
+    url.value = p.url;
+    if (p.other) {
+      const note = document.createElement('div');
+      note.className = 'other';
+      note.textContent = `Currently: ${p.other}. Kept unless you pick a station.`;
+      row.querySelector('.field').append(note);
+    }
+    attachSearch(name, url, list);
+    rows.append(row);
+  }
+  save.disabled = false;
+}
+
+function attachSearch(name, url, list) {
+  let timer, seq = 0;
+  const close = () => list.replaceChildren();
+  name.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = name.value.trim();
+    if (q.length < 2) return close();
+    timer = setTimeout(async () => {
+      const mine = ++seq;
+      let found = [];
+      try { found = await call('/api/search?q=' + encodeURIComponent(q)); } catch (e) {}
+      if (mine !== seq) return;
+      list.replaceChildren(...found.map(s => {
+        const li = document.createElement('li');
+        li.textContent = s.name;
+        const info = document.createElement('small');
+        info.textContent = [s.country, s.codec, s.bitrate ? s.bitrate + 'k' : ''].filter(Boolean).join(' · ');
+        li.append(info);
+        // mousedown fires before the input's blur closes the list
+        li.addEventListener('mousedown', e => { e.preventDefault(); name.value = s.name; url.value = s.url; close(); });
+        return li;
+      }));
+    }, 300);
+  });
+  name.addEventListener('blur', () => { seq++; clearTimeout(timer); close(); });
+  name.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+}
+
+function show(text, error) { msg.textContent = text; msg.className = error ? 'error' : ''; }
+
+async function call(url, options) {
+  const res = await fetch(url, options);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+document.getElementById('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  save.disabled = true;
+  show('Saving…');
+  const presets = [...rows.children].map((row, i) => ({
+    id: i + 1, name: row.querySelector('.name').value, url: row.querySelector('.url').value }));
+  try {
+    render(await call('/api/presets', { method: 'POST', body: JSON.stringify(presets) }));
+    show('Saved.');
+  } catch (err) { show(err.message, true); save.disabled = false; }
+});
+
+call('/api/state').then(render).catch(err => { statusEl.textContent = err.message; });
+</script>
+</body>
+</html>

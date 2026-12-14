@@ -1,0 +1,378 @@
+"""SoundTouch preset editor + preset button listener (stdlib only).
+
+The speaker's cloud-backed radio sources are gone, so radio presets are stored
+as placeholder items whose location carries the stream URL. When a preset
+button is pressed the speaker announces the selection on its websocket; this
+service picks that up and starts the stream through the speaker's UPnP renderer.
+The speaker cannot fetch https (and is picky about redirects), so it is pointed
+at /stream/<n> here, which relays the station. The speaker is the only storage.
+"""
+import base64
+import json
+import os
+import select
+import socket
+import struct
+import threading
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from xml.sax.saxutils import escape, quoteattr
+
+SPEAKER = os.environ.get("SPEAKER_HOST", "").strip()
+PORT = int(os.environ.get("PORT", "8080"))
+# Base URL under which the *speaker* can reach this service.
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
+# Same format the "ST Remote" Android app uses, so existing presets keep working.
+PREFIX = "stremote://radio?url="
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+listener_state = {"connected": False, "last_played": None}
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ---------- speaker HTTP API (port 8090) ----------
+
+def api(path, body=None):
+    req = urllib.request.Request(
+        "http://%s:8090%s" % (SPEAKER, path),
+        data=body.encode() if body is not None else None,
+        headers={"Content-Type": "text/xml"} if body is not None else {},
+    )
+    with urllib.request.urlopen(req, timeout=8) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def parse_item(item):
+    """ContentItem element -> (name, url or None, source)."""
+    if item is None:
+        return "", None, ""
+    name = item.findtext("itemName") or ""
+    loc = item.get("location") or ""
+    if loc.startswith(PREFIX):
+        url = loc[len(PREFIX):]
+        if "&name=" in url:
+            url = url.rsplit("&name=", 1)[0]
+        return name, url, "radio"
+    return name, None, item.get("source") or ""
+
+
+def get_presets():
+    root = ET.fromstring(api("/presets"))
+    slots = {i: {"id": i, "name": "", "url": "", "other": ""} for i in range(1, 7)}
+    for p in root.findall("preset"):
+        i = int(p.get("id", "0"))
+        if i not in slots:
+            continue
+        name, url, source = parse_item(p.find("ContentItem"))
+        if url is not None:
+            slots[i].update(name=name, url=url)
+        else:
+            slots[i]["other"] = "%s (%s)" % (name or "?", source)
+    return [slots[i] for i in range(1, 7)]
+
+
+def store_preset(i, name, url):
+    loc = "%s%s&name=%s" % (PREFIX, url, name)
+    api("/storePreset",
+        '<preset id="%d"><ContentItem source="TUNEIN" type="stationurl" location=%s '
+        'sourceAccount="" isPresetable="true"><itemName>%s</itemName>'
+        "<containerArt></containerArt></ContentItem></preset>"
+        % (i, quoteattr(loc), escape(name)))
+
+
+def remove_preset(i):
+    api("/removePreset", '<preset id="%d"></preset>' % i)
+
+
+def save_presets(wanted):
+    current = {p["id"]: p for p in get_presets()}
+    changed = []
+    for w in wanted:
+        i = int(w["id"])
+        name, url = str(w.get("name", "")).strip(), str(w.get("url", "")).strip()
+        cur = current.get(i)
+        if cur is None:
+            raise ValueError("invalid preset number %r" % i)
+        if url:
+            if not url.lower().startswith(("http://", "https://")):
+                raise ValueError("Preset %d: stream URL must start with http:// or https://" % i)
+            name = name or "Preset %d" % i
+            if (name, url) != (cur["name"], cur["url"]):
+                store_preset(i, name, url)
+                changed.append(i)
+        elif cur["url"]:
+            # A radio preset was cleared. Presets of other kinds are left alone.
+            remove_preset(i)
+            changed.append(i)
+    log("saved presets, changed:", changed)
+    return changed
+
+
+# ---------- playback via UPnP AVTransport (port 8091) ----------
+
+def soap(action, args=""):
+    body = ('<?xml version="1.0" encoding="utf-8"?>'
+            '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
+            's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>'
+            '<u:%s xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">'
+            "<InstanceID>0</InstanceID>%s</u:%s></s:Body></s:Envelope>" % (action, args, action))
+    req = urllib.request.Request(
+        "http://%s:8091/AVTransport/Control" % SPEAKER, data=body.encode(),
+        headers={"Content-Type": 'text/xml; charset="utf-8"',
+                 "SOAPACTION": '"urn:schemas-upnp-org:service:AVTransport:1#%s"' % action})
+    urllib.request.urlopen(req, timeout=8).read()
+
+
+def public_url():
+    if PUBLIC_URL:
+        return PUBLIC_URL
+    # Works with host networking: the local address used to reach the speaker.
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect((SPEAKER, 8090))
+        return "http://%s:%d" % (s.getsockname()[0], PORT)
+    finally:
+        s.close()
+
+
+def play(slot, name):
+    url = "%s/stream/%d" % (public_url(), slot)
+    didl = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" '
+            'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
+            '<item id="0" parentID="-1" restricted="1"><dc:title>%s</dc:title>'
+            "<upnp:class>object.item.audioItem.audioBroadcast</upnp:class>"
+            '<res protocolInfo="http-get:*:audio/mpeg:*">%s</res></item></DIDL-Lite>'
+            % (escape(name), escape(url)))
+    soap("SetAVTransportURI",
+         "<CurrentURI>%s</CurrentURI><CurrentURIMetaData>%s</CurrentURIMetaData>"
+         % (escape(url), escape(didl)))
+    soap("Play", "<Speed>1</Speed>")
+    listener_state["last_played"] = name
+    log("playing", name, url)
+
+
+# ---------- preset button listener (websocket, port 8080) ----------
+
+def ws_send(sock, opcode, payload=b""):
+    mask = os.urandom(4)
+    masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+    sock.sendall(bytes([0x80 | opcode, 0x80 | len(payload)]) + mask + masked)
+
+
+def ws_read(sock, n):
+    buf = b""
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            raise ConnectionError("speaker closed the connection")
+        buf += chunk
+    return buf
+
+
+def handle_event(text):
+    if "nowSelectionUpdated" not in text:
+        return
+    preset = ET.fromstring(text).find("nowSelectionUpdated/preset")
+    if preset is None or preset.get("id") not in ("1", "2", "3", "4", "5", "6"):
+        return
+    name, url, _ = parse_item(preset.find("ContentItem"))
+    if url:
+        log("preset button", preset.get("id"))
+        play(int(preset.get("id")), name)
+
+
+def listen_once():
+    sock = socket.create_connection((SPEAKER, 8080), timeout=10)
+    try:
+        key = base64.b64encode(os.urandom(16)).decode()
+        sock.sendall(("GET / HTTP/1.1\r\nHost: %s:8080\r\nUpgrade: websocket\r\n"
+                      "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\n"
+                      "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: gabbo\r\n\r\n"
+                      % (SPEAKER, key)).encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            head += ws_read(sock, 1)
+        if b" 101 " not in head.split(b"\r\n", 1)[0]:
+            raise ConnectionError("websocket handshake refused")
+        listener_state["connected"] = True
+        log("listening for preset buttons on", SPEAKER)
+        last_rx = time.time()
+        message = b""
+        while True:
+            if not select.select([sock], [], [], 30)[0]:
+                if time.time() - last_rx > 100:
+                    raise ConnectionError("speaker went silent")
+                ws_send(sock, 0x9)  # ping; notices a speaker that vanished
+                continue
+            h = ws_read(sock, 2)
+            last_rx = time.time()
+            fin, opcode, length = h[0] & 0x80, h[0] & 0x0F, h[1] & 0x7F
+            if length == 126:
+                length = struct.unpack(">H", ws_read(sock, 2))[0]
+            elif length == 127:
+                length = struct.unpack(">Q", ws_read(sock, 8))[0]
+            payload = ws_read(sock, length)
+            if opcode == 0x8:
+                raise ConnectionError("speaker closed the websocket")
+            if opcode == 0x9:
+                ws_send(sock, 0xA, payload[:125])
+            elif opcode in (0x0, 0x1):
+                message += payload
+                if fin:
+                    text, message = message.decode("utf-8", "replace"), b""
+                    try:
+                        handle_event(text)
+                    except Exception as e:
+                        log("could not handle event:", e)
+    finally:
+        listener_state["connected"] = False
+        sock.close()
+
+
+def listen_forever():
+    while True:
+        try:
+            listen_once()
+        except Exception as e:
+            log("listener:", e, "- retrying in 5s")
+        time.sleep(5)
+
+
+# ---------- stream relay ----------
+
+def open_stream(url, depth=0):
+    req = urllib.request.Request(url, headers={"User-Agent": "soundtouch-presets/1.0"})
+    up = urllib.request.urlopen(req, timeout=15)
+    ctype = (up.headers.get("Content-Type") or "audio/mpeg").split(";")[0].strip().lower()
+    path = url.split("?")[0].lower()
+    is_playlist = ("mpegurl" in ctype or "scpls" in ctype or ctype.startswith("text/")
+                   or path.endswith((".m3u", ".pls")))
+    if is_playlist and depth < 3:
+        text = up.read(65536).decode("utf-8", "replace")
+        up.close()
+        for line in text.splitlines():
+            line = line.strip().split("=", 1)[-1] if line.lower().startswith("file") else line.strip()
+            if line.lower().startswith(("http://", "https://")):
+                return open_stream(line, depth + 1)
+        raise ValueError("no stream URL found in playlist")
+    return up, ctype
+
+
+# ---------- station search (radio-browser.info) ----------
+
+def search_stations(query):
+    url = ("https://all.api.radio-browser.info/json/stations/search?"
+           + urllib.parse.urlencode({"name": query, "hidebroken": "true", "order": "clickcount",
+                                     "reverse": "true", "limit": 12}))
+    req = urllib.request.Request(url, headers={"User-Agent": "soundtouch-presets/1.0"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        found = json.load(r)
+    return [{"name": s.get("name", "").strip(), "url": s.get("url_resolved") or s.get("url", ""),
+             "codec": s.get("codec", ""), "bitrate": s.get("bitrate", 0),
+             "country": s.get("countrycode", "")}
+            for s in found if s.get("hls") != 1]
+
+
+# ---------- web interface ----------
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, body, ctype="application/json"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def state(self):
+        info = ET.fromstring(api("/info"))
+        return {"speaker": info.findtext("name") or SPEAKER,
+                "type": info.findtext("type") or "",
+                "host": SPEAKER,
+                "listening": listener_state["connected"],
+                "relay": public_url(),
+                "presets": get_presets()}
+
+    def relay(self, head_only=False):
+        try:
+            slot = int(self.path.split("/")[2].split(".")[0])
+            url = next(p["url"] for p in get_presets() if p["id"] == slot)
+            if not url:
+                raise ValueError("preset %d has no stream" % slot)
+            up, ctype = open_stream(url)
+            log("relay", self.command, slot, "for", self.client_address[0], ctype)
+        except Exception as e:
+            log("relay failed:", self.path, e)
+            return self.reply(502, {"error": str(e)})
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while not head_only:
+                chunk = up.read(8192)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+        except OSError:
+            pass  # speaker switched away
+        finally:
+            up.close()
+
+    def do_HEAD(self):
+        if self.path.startswith("/stream/"):
+            self.relay(head_only=True)
+        else:
+            self.reply(404, b"")
+
+    def do_GET(self):
+        if self.path.startswith("/stream/"):
+            return self.relay()
+        if self.path in ("/", "/index.html"):
+            with open(os.path.join(HERE, "index.html"), "rb") as f:
+                self.reply(200, f.read(), "text/html; charset=utf-8")
+        elif self.path.startswith("/api/search?"):
+            q = urllib.parse.parse_qs(self.path.split("?", 1)[1]).get("q", [""])[0].strip()
+            try:
+                self.reply(200, search_stations(q) if len(q) >= 2 else [])
+            except Exception as e:
+                self.reply(502, {"error": "Station search failed: %s" % e})
+        elif self.path == "/api/state":
+            try:
+                self.reply(200, self.state())
+            except Exception as e:
+                self.reply(502, {"error": "Speaker %s not reachable: %s" % (SPEAKER, e)})
+        else:
+            self.reply(404, {"error": "not found"})
+
+    def do_POST(self):
+        if self.path != "/api/presets":
+            return self.reply(404, {"error": "not found"})
+        try:
+            wanted = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+            save_presets(wanted)
+            self.reply(200, self.state())
+        except ValueError as e:
+            self.reply(400, {"error": str(e)})
+        except Exception as e:
+            self.reply(502, {"error": "Speaker %s not reachable: %s" % (SPEAKER, e)})
+
+
+if __name__ == "__main__":
+    if not SPEAKER:
+        raise SystemExit("Set SPEAKER_HOST to the speaker's IP address or hostname.")
+    threading.Thread(target=listen_forever, daemon=True).start()
+    log("web interface on port", PORT)
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

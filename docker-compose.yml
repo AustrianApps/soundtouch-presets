@@ -1,0 +1,12 @@
+services:
+  soundtouch-presets:
+    image: registry.gitlab.com/didldum/soundtouch-presets:latest
+    container_name: soundtouch-presets
+    restart: unless-stopped
+    environment:
+      # Speaker address (give it a fixed DHCP lease in the router)
+      SPEAKER_HOST: <speaker-ip>
+      # Address under which the speaker reaches this container (NAS IP + published port)
+      PUBLIC_URL: http://<docker-host-ip>:42085
+    ports:
+      - "42085:8080"

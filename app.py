@@ -1,20 +1,20 @@
-"""SoundTouch preset editor + preset button listener (stdlib only).
+"""SoundTouch preset editor and local stand-in for Bose's station service (stdlib only).
 
-The speaker's cloud-backed radio sources are gone, so radio presets are stored
-as placeholder items whose location carries the stream URL. When a preset
-button is pressed the speaker announces the selection on its websocket; this
-service picks that up and starts the stream through the speaker's UPnP renderer.
-The speaker cannot fetch https (and is picky about redirects), so it is pointed
-at /stream/<n> here, which relays the station. The speaker is the only storage.
+Bose's cloud is gone, but the speaker still plays internet radio natively when it
+finds a "BMX" service registry. This service is that registry: the speaker's
+bmxRegistryUrl points here (set once through its service port, see /api/setup),
+presets are stored as LOCAL_INTERNET_RADIO items whose location carries the
+station, and when a preset button is pressed the speaker asks /station here for
+the stream. The speaker cannot fetch https, so it is always handed /stream/<n>,
+which relays the station. The speaker is the only storage.
 """
 import base64
 import json
 import os
-import select
+import re
 import signal
 import socket
 import struct
-import threading
 import time
 import urllib.parse
 import urllib.request
@@ -26,19 +26,34 @@ from xml.sax.saxutils import escape, quoteattr
 
 SPEAKER = os.environ.get("SPEAKER_HOST", "").strip()
 PORT = int(os.environ.get("PORT", "8080"))
-# Base URL under which the *speaker* can reach this service.
+# Base URL under which the *speaker* can reach this service (plain http).
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
 # Country whose most popular stations the picker shows first (ISO code, e.g. AT).
 COUNTRY = os.environ.get("COUNTRY", "").strip().upper()[:2]
-# Same format the "ST Remote" Android app uses, so existing presets keep working.
-PREFIX = "stremote://radio?url="
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-listener_state = {"connected": False, "last_played": None}
+REGISTRY = "/bmx/registry/v1/services"
+# Path of Bose's adapter for custom stations; relative preset locations resolve against it.
+ORION = "/core02/svc-bmx-adapter-orion/prod/orion"
+STATION = "/station?data="
+# Presets written by the "ST Remote" app or earlier versions of this service.
+LEGACY = "stremote://radio?url="
 
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def public_url():
+    if PUBLIC_URL:
+        return PUBLIC_URL
+    # Works with host networking: the local address used to reach the speaker.
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect((SPEAKER, 8090))
+        return "http://%s:%d" % (s.getsockname()[0], PORT)
+    finally:
+        s.close()
 
 
 # ---------- speaker HTTP API (port 8090) ----------
@@ -53,18 +68,28 @@ def api(path, body=None):
         return r.read().decode("utf-8", "replace")
 
 
+def decode_station(data):
+    """base64 JSON from a preset location -> {name, streamUrl, imageUrl}."""
+    data = urllib.parse.unquote(data)
+    return json.loads(base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)))
+
+
 def parse_item(item):
-    """ContentItem element -> (name, url or None, source)."""
+    """ContentItem element -> (name, url or None, image, source)."""
     if item is None:
-        return "", None, ""
+        return "", None, "", ""
     name = item.findtext("itemName") or ""
+    image = item.findtext("containerArt") or ""
     loc = item.get("location") or ""
-    if loc.startswith(PREFIX):
-        url = loc[len(PREFIX):]
-        if "&name=" in url:
-            url = url.rsplit("&name=", 1)[0]
-        return name, url, "radio"
-    return name, None, item.get("source") or ""
+    if STATION in loc:
+        try:
+            st = decode_station(loc.split(STATION, 1)[1])
+            return name or st.get("name", ""), st["streamUrl"], image or st.get("imageUrl", ""), "radio"
+        except (ValueError, KeyError):
+            pass
+    if loc.startswith(LEGACY):
+        return name, loc[len(LEGACY):].rsplit("&name=", 1)[0], image, "legacy"
+    return name, None, image, item.get("source") or ""
 
 
 def get_presets():
@@ -74,23 +99,23 @@ def get_presets():
         i = int(p.get("id", "0"))
         if i not in slots:
             continue
-        item = p.find("ContentItem")
-        name, url, source = parse_item(item)
-        slots[i]["image"] = (item.findtext("containerArt") or "") if item is not None else ""
+        name, url, image, source = parse_item(p.find("ContentItem"))
+        slots[i]["image"] = image
         if url is not None:
-            slots[i].update(name=name, url=url)
+            slots[i].update(name=name, url=url, legacy=source == "legacy")
         else:
             slots[i].update(name=name or "?", other=source)
     return [slots[i] for i in range(1, 7)]
 
 
 def store_preset(i, name, url, image):
-    loc = "%s%s&name=%s" % (PREFIX, url, name)
+    data = base64.urlsafe_b64encode(json.dumps(
+        {"name": name, "imageUrl": image, "streamUrl": url}).encode()).decode()
     api("/storePreset",
-        '<preset id="%d"><ContentItem source="TUNEIN" type="stationurl" location=%s '
+        '<preset id="%d"><ContentItem source="LOCAL_INTERNET_RADIO" type="stationurl" location=%s '
         'sourceAccount="" isPresetable="true"><itemName>%s</itemName>'
         "<containerArt>%s</containerArt></ContentItem></preset>"
-        % (i, quoteattr(loc), escape(name), escape(image)))
+        % (i, quoteattr(STATION + data), escape(name), escape(image)))
 
 
 def save_preset(i, wanted):
@@ -111,137 +136,117 @@ def save_preset(i, wanted):
     log("stored preset", i, name, url)
 
 
-# ---------- playback via UPnP AVTransport (port 8091) ----------
-
-def soap(action, args=""):
-    body = ('<?xml version="1.0" encoding="utf-8"?>'
-            '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
-            's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>'
-            '<u:%s xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">'
-            "<InstanceID>0</InstanceID>%s</u:%s></s:Body></s:Envelope>" % (action, args, action))
-    req = urllib.request.Request(
-        "http://%s:8091/AVTransport/Control" % SPEAKER, data=body.encode(),
-        headers={"Content-Type": 'text/xml; charset="utf-8"',
-                 "SOAPACTION": '"urn:schemas-upnp-org:service:AVTransport:1#%s"' % action})
-    urllib.request.urlopen(req, timeout=8).read()
+def migrate_presets():
+    """Rewrite presets in the old placeholder format so the speaker can play them itself."""
+    for p in get_presets():
+        if p.get("legacy"):
+            store_preset(p["id"], p["name"], p["url"], p["image"])
+            log("converted preset", p["id"], p["name"])
 
 
-def public_url():
-    if PUBLIC_URL:
-        return PUBLIC_URL
-    # Works with host networking: the local address used to reach the speaker.
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect((SPEAKER, 8090))
-        return "http://%s:%d" % (s.getsockname()[0], PORT)
-    finally:
-        s.close()
+# ---------- speaker service console (port 17000) ----------
+
+def console(*commands):
+    out = []
+    with socket.create_connection((SPEAKER, 17000), timeout=8) as s:
+        s.settimeout(3)
+
+        def read():
+            buf = b""
+            try:
+                while not buf.rstrip().endswith(b"->"):
+                    chunk = s.recv(65536)
+                    if not chunk:
+                        break
+                    buf += chunk
+            except socket.timeout:
+                pass
+            return buf.decode("utf-8", "replace")
+
+        read()
+        for c in commands:
+            s.sendall(c.encode() + b"\r\n")
+            out.append(read())
+    return out
 
 
-def play(slot, name):
-    url = "%s/stream/%d" % (public_url(), slot)
-    didl = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
-            'xmlns:dc="http://purl.org/dc/elements/1.1/" '
-            'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
-            '<item id="0" parentID="-1" restricted="1"><dc:title>%s</dc:title>'
-            "<dc:creator>Preset %d</dc:creator><upnp:artist>Preset %d</upnp:artist>"
-            "<upnp:album>Internet radio</upnp:album>"
-            "<upnp:class>object.item.audioItem.audioBroadcast</upnp:class>"
-            '<res protocolInfo="http-get:*:audio/mpeg:*">%s</res></item></DIDL-Lite>'
-            % (escape(name), slot, slot, escape(url)))
-    soap("SetAVTransportURI",
-         "<CurrentURI>%s</CurrentURI><CurrentURIMetaData>%s</CurrentURIMetaData>"
-         % (escape(url), escape(didl)))
-    soap("Play", "<Speed>1</Speed>")
-    listener_state["last_played"] = name
-    log("playing", name, url)
+def speaker_config():
+    return dict(re.findall(r'(\w+) \{\s*text: "?([^"\n]*)"?', console("getpdo CurrentSystemConfiguration")[0]))
 
 
-# ---------- preset button listener (websocket, port 8080) ----------
-
-def ws_send(sock, opcode, payload=b""):
-    mask = os.urandom(4)
-    masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
-    sock.sendall(bytes([0x80 | opcode, 0x80 | len(payload)]) + mask + masked)
+setup_cache = {"at": 0.0, "ok": False}
 
 
-def ws_read(sock, n):
-    buf = b""
-    while len(buf) < n:
-        chunk = sock.recv(n - len(buf))
-        if not chunk:
-            raise ConnectionError("speaker closed the connection")
-        buf += chunk
-    return buf
-
-
-def handle_event(text):
-    if "nowSelectionUpdated" not in text:
-        return
-    preset = ET.fromstring(text).find("nowSelectionUpdated/preset")
-    if preset is None or preset.get("id") not in ("1", "2", "3", "4", "5", "6"):
-        return
-    name, url, _ = parse_item(preset.find("ContentItem"))
-    if url:
-        log("preset button", preset.get("id"))
-        play(int(preset.get("id")), name)
-
-
-def listen_once():
-    sock = socket.create_connection((SPEAKER, 8080), timeout=10)
-    try:
-        key = base64.b64encode(os.urandom(16)).decode()
-        sock.sendall(("GET / HTTP/1.1\r\nHost: %s:8080\r\nUpgrade: websocket\r\n"
-                      "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\n"
-                      "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: gabbo\r\n\r\n"
-                      % (SPEAKER, key)).encode())
-        head = b""
-        while b"\r\n\r\n" not in head:
-            head += ws_read(sock, 1)
-        if b" 101 " not in head.split(b"\r\n", 1)[0]:
-            raise ConnectionError("websocket handshake refused")
-        listener_state["connected"] = True
-        log("listening for preset buttons on", SPEAKER)
-        last_rx = time.time()
-        message = b""
-        while True:
-            if not select.select([sock], [], [], 30)[0]:
-                if time.time() - last_rx > 100:
-                    raise ConnectionError("speaker went silent")
-                ws_send(sock, 0x9)  # ping; notices a speaker that vanished
-                continue
-            h = ws_read(sock, 2)
-            last_rx = time.time()
-            fin, opcode, length = h[0] & 0x80, h[0] & 0x0F, h[1] & 0x7F
-            if length == 126:
-                length = struct.unpack(">H", ws_read(sock, 2))[0]
-            elif length == 127:
-                length = struct.unpack(">Q", ws_read(sock, 8))[0]
-            payload = ws_read(sock, length)
-            if opcode == 0x8:
-                raise ConnectionError("speaker closed the websocket")
-            if opcode == 0x9:
-                ws_send(sock, 0xA, payload[:125])
-            elif opcode in (0x0, 0x1):
-                message += payload
-                if fin:
-                    text, message = message.decode("utf-8", "replace"), b""
-                    try:
-                        handle_event(text)
-                    except Exception as e:
-                        log("could not handle event:", e)
-    finally:
-        listener_state["connected"] = False
-        sock.close()
-
-
-def listen_forever():
-    while True:
+def is_set_up():
+    """Does the speaker look up its stations here? (asked at most every 30 s)"""
+    if time.time() - setup_cache["at"] > 30:
         try:
-            listen_once()
+            ok = speaker_config().get("bmxRegistryUrl") == public_url() + REGISTRY
         except Exception as e:
-            log("listener:", e, "- retrying in 5s")
-        time.sleep(5)
+            log("could not read the speaker's configuration:", e)
+            return setup_cache["ok"]
+        setup_cache.update(at=time.time(), ok=ok)
+    return setup_cache["ok"]
+
+
+def set_up():
+    """Point the speaker's station registry at this service and reboot it."""
+    cfg = speaker_config()
+    target = public_url() + REGISTRY
+    if cfg.get("bmxRegistryUrl") == target:
+        return False
+    for key in ("margeServerUrl", "swUpdateUrl"):
+        if not cfg.get(key):
+            raise ValueError("speaker did not report its %s" % key)
+    # "envswitch boseurls set" is what makes the new value survive the reboot; it is
+    # given the two addresses the speaker already has, so nothing else changes.
+    console("sys configuration bmxRegistryUrl " + target,
+            "envswitch boseurls set %s %s" % (cfg["margeServerUrl"], cfg["swUpdateUrl"]))
+    if speaker_config().get("bmxRegistryUrl") != target:
+        raise ValueError("speaker did not accept the new address")
+    log("speaker now looks up stations at", target, "(was %s) - rebooting it" % cfg.get("bmxRegistryUrl"))
+    try:
+        console("sys reboot")
+    except OSError:
+        pass
+    setup_cache.update(at=0.0)
+    return True
+
+
+# ---------- what the speaker asks for ----------
+
+def registry():
+    base = public_url()
+    return {"_links": {"bmx_services_availability": {"href": "../servicesAvailability"}},
+            "askAgainAfter": 3600000,
+            "bmx_services": [{
+                "_links": {"bmx_navigate": {"href": "/v1/navigate"}, "bmx_token": {"href": "/v1/token"},
+                           "self": {"href": "/"}},
+                "id": {"name": "LOCAL_INTERNET_RADIO", "value": 11},
+                "baseUrl": base + ORION,
+                "assets": {"name": "Internet radio", "description": "", "color": "#000000"},
+                "streamTypes": ["liveRadio"], "askAdapter": False,
+                "authenticationModel": {"anonymousAccount": {"autoCreate": True, "enabled": True}}}]}
+
+
+def station(data):
+    """Answer to the speaker's request for a preset's stream."""
+    st = decode_station(data)
+    slot = next((p["id"] for p in get_presets() if p["url"] == st["streamUrl"]), None)
+    if slot is None:
+        raise LookupError("station is not one of the presets")
+    base = public_url()
+    url = "%s/stream/%d" % (base, slot)
+    stream = {"hasPlaylist": True, "isRealtime": True, "maxTimeout": 60, "bufferingTimeout": 20,
+              "connectingTimeout": 10, "streamUrl": url, "_links": {}}
+    log("preset", slot, "selected:", st.get("name", ""))
+    return {"audio": {"hasPlaylist": True, "isRealtime": True, "maxTimeout": 60,
+                      "streamUrl": url, "streams": [stream]},
+            "imageUrl": st.get("imageUrl", ""), "name": st.get("name", ""),
+            "streamType": "liveRadio", "isFavorite": False,
+            "_links": {"bmx_nowplaying": {"href": base + "/bmx/orion/now-playing",
+                                          "useInternalClient": "ALWAYS"},
+                       "bmx_reporting": {"href": base + "/bmx/orion/reporting"}}}
 
 
 # ---------- stream relay ----------
@@ -366,7 +371,7 @@ class Handler(BaseHTTPRequestHandler):
         return {"speaker": info.findtext("name") or SPEAKER,
                 "type": info.findtext("type") or "",
                 "host": SPEAKER,
-                "listening": listener_state["connected"],
+                "setup": is_set_up(),
                 "relay": public_url(),
                 "country": COUNTRY,
                 "presets": get_presets()}
@@ -403,9 +408,31 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(404, b"")
 
+    def bose(self):
+        """Requests the speaker makes instead of calling Bose. True if handled."""
+        path, _, query = self.path.partition("?")
+        if path == REGISTRY:
+            self.reply(200, registry())
+        elif path == ORION + "/station":
+            try:
+                self.reply(200, station(urllib.parse.parse_qs(query, keep_blank_values=True)["data"][0]))
+            except Exception as e:
+                log("station request failed:", e)
+                self.reply(404, {"error": str(e)})
+        elif path.endswith("/token"):
+            self.reply(200, {"_embedded": {"bmx_account": {"displayName": "", "username": ""}},
+                             "access_token": "local", "refresh_token": "local"})
+        elif path.startswith("/bmx/"):
+            self.reply(200, {"status": "ok"})  # now-playing and playback reports
+        else:
+            return False
+        return True
+
     def do_GET(self):
         if self.path.startswith("/stream/"):
             return self.relay()
+        if self.bose():
+            return
         if self.path in ("/", "/index.html"):
             with open(os.path.join(HERE, "index.html"), "rb") as f:
                 self.reply(200, f.read(), "text/html; charset=utf-8")
@@ -435,10 +462,18 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "not found"})
 
     def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.bose():
+            return
+        if self.path == "/api/setup":
+            try:
+                return self.reply(200, {"rebooting": set_up()})
+            except Exception as e:
+                return self.reply(502, {"error": "Could not set up the speaker: %s" % e})
         if not self.path.startswith("/api/preset/"):
             return self.reply(404, {"error": "not found"})
         try:
-            wanted = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+            wanted = json.loads(body)
             save_preset(int(self.path.rsplit("/", 1)[1]), wanted)
             self.reply(200, self.state())
         except ValueError as e:
@@ -452,6 +487,9 @@ if __name__ == "__main__":
         raise SystemExit("Set SPEAKER_HOST to the speaker's IP address or hostname.")
     # As PID 1 in a container SIGTERM is ignored by default; exit at once on "docker stop".
     signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
-    threading.Thread(target=listen_forever, daemon=True).start()
+    try:
+        migrate_presets()
+    except Exception as e:
+        log("could not check the presets yet:", e)
     log("web interface on port", PORT)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

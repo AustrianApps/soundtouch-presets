@@ -14,10 +14,12 @@
 <style>
   :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --muted: #888; }
   * { box-sizing: border-box; }
-  body { font: 16px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; min-height: 100dvh; display: grid; place-items: center; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; height: 100dvh; display: grid; place-items: center; }
   main { width: 100%; max-width: 430px; }
   #status { color: var(--muted); margin: 16px 0 0; font-size: .9rem; text-align: center; }
   #status:empty { display: none; }
+  #status .plain { padding: 4px 12px; margin-top: 6px; }
   #status.error { color: #dc2626; }
   button { font: inherit; color: inherit; cursor: pointer; }
 
@@ -150,7 +152,12 @@ function render(state) {
   presets = state.presets;
   country = state.country || country;
   $('status').className = '';
-  $('status').textContent = state.listening ? '' : 'Not connected to the speaker\'s buttons, reconnecting…';
+  $('status').textContent = '';
+  if (state.setup === false) {
+    const go = el('button', 'plain', 'Connect speaker');
+    go.onclick = setup;
+    $('status').append('The speaker does not look up its stations here yet. ', go);
+  }
   $('presets').replaceChildren(...presets.map(p => {
     const tile = el('button', 'preset');
     tile.ariaLabel = `Change preset ${p.id}: ${p.name || 'empty'}`;
@@ -171,7 +178,21 @@ function render(state) {
 
 async function check() {
   try { health = await call('/api/check'); } catch { return; }
-  render({ presets, country, listening: !$('status').textContent });
+  render({ presets, country });
+}
+
+// one-time: the speaker is told to ask this service for its stations, then restarts
+async function setup() {
+  $('status').textContent = 'Connecting…';
+  try {
+    await call('/api/setup', { method: 'POST' });
+    $('status').textContent = 'The speaker is restarting, this takes about a minute…';
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, 5000));
+      try { const state = await call('/api/state'); if (state.setup) return render(state); } catch {}
+    }
+    throw new Error('The speaker did not come back. Reload the page to check again.');
+  } catch (err) { $('status').className = 'error'; $('status').textContent = err.message; }
 }
 
 async function call(url, options) {

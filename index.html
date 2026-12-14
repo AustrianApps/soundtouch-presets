@@ -7,16 +7,16 @@
 <style>
   :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --muted: #888; }
   * { box-sizing: border-box; }
-  body { font: 16px/1.4 system-ui, sans-serif; margin: 0; padding: 32px 16px 48px; }
-  main { max-width: 760px; margin: 0 auto; }
-  h1 { font-size: 1.4rem; margin: 0 0 4px; }
-  #status { color: var(--muted); margin: 0 0 28px; font-size: .9rem; }
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; min-height: 100dvh; display: grid; place-items: center; }
+  main { width: 100%; max-width: 430px; }
+  #status { color: var(--muted); margin: 16px 0 0; font-size: .9rem; text-align: center; }
+  #status:empty { display: none; }
   #status.error { color: #dc2626; }
   button { font: inherit; color: inherit; cursor: pointer; }
 
   /* the speaker's dark 3x2 keypad with its chrome bezel */
-  .presets { max-width: 430px; margin: 8px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 5px;
-             background: #141416; border-radius: 16px; box-shadow: 0 0 0 3px #e9e9ea, 0 0 0 4px #8d8d90, 0 3px 6px 4px #0003; }
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 7px 17px;
+             background: #141416; border-radius: 26px / 50%; overflow: hidden; box-shadow: 0 0 0 3px #e9e9ea, 0 0 0 4px #8d8d90, 0 3px 6px 4px #0003; }
   .preset { position: relative; min-width: 0; aspect-ratio: 1.25; overflow: hidden; border-radius: 4px;
             background: linear-gradient(#3b3c40, #26272a); box-shadow: inset 0 1px 0 #fff2; color: #eee; }
   .preset:nth-child(1) { border-top-left-radius: 11px; }
@@ -69,9 +69,8 @@
 </head>
 <body>
 <main>
-  <h1>SoundTouch presets</h1>
-  <p id="status">Connecting to speaker…</p>
   <div class="presets" id="presets"></div>
+  <p id="status"></p>
 </main>
 
 <dialog id="picker">
@@ -127,8 +126,7 @@ function render(state) {
   presets = state.presets;
   country = state.country || country;
   $('status').className = '';
-  $('status').textContent = `${state.speaker} · ${state.type} · ` +
-    (state.listening ? 'listening for preset buttons' : 'NOT listening for preset buttons (reconnecting)');
+  $('status').textContent = state.listening ? '' : 'Not connected to the speaker\'s buttons, reconnecting…';
   $('presets').replaceChildren(...presets.map(p => {
     const tile = el('div', 'preset');
     const box = art(p.image, p.name);

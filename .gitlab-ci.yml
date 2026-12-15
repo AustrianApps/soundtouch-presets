@@ -1,14 +1,74 @@
-# Every push to the default branch publishes :latest, every version tag (e.g. 1.0.0) publishes an image with that tag.
-build:
+# Every push to the default branch publishes the image as :latest.
+#
+# A release is made by starting the manual "version" job of a pipeline on the
+# default branch. It reads the Conventional Commits since the last version tag:
+#   fix: / perf:              -> patch  (1.0.0 -> 1.0.1)
+#   feat:                     -> minor  (1.0.0 -> 1.1.0)
+#   type!: / BREAKING CHANGE  -> major  (1.0.0 -> 2.0.0)
+# Then the image is published as :X.Y.Z, :X.Y and :X, and a GitLab release with
+# tag X.Y.Z and the changelog is created.
+
+stages: [build, version, publish, release]
+
+.docker:
   image: docker:27
   services:
     - docker:27-dind
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/
-  script:
+  before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker context create ci
     - docker buildx create --use ci
+  variables:
     # the Dockerfile runs no commands, so the ARM images (Raspberry Pi, ARM NAS) build without emulation
-    - docker buildx build --platform linux/amd64,linux/arm64,linux/arm/v7 --push -t "$CI_REGISTRY_IMAGE:${CI_COMMIT_TAG:-latest}" .
+    PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7
+
+build:
+  extends: .docker
+  stage: build
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - docker buildx build --platform "$PLATFORMS" --push -t "$CI_REGISTRY_IMAGE:latest" .
+
+version:
+  stage: version
+  image: alpine:3.21
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - apk add --no-cache git
+    - git fetch --tags --force
+    - sh ci/version.sh
+  artifacts:
+    reports:
+      dotenv: version.env
+    paths:
+      - CHANGES.md
+
+publish:
+  extends: .docker
+  stage: publish
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs: [version]
+  script:
+    - docker buildx build --platform "$PLATFORMS" --push
+        -t "$CI_REGISTRY_IMAGE:$VERSION" -t "$CI_REGISTRY_IMAGE:$VERSION_MINOR" -t "$CI_REGISTRY_IMAGE:$VERSION_MAJOR" .
+
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/cli:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs: [version, publish]
+  script:
+    - echo "Releasing $VERSION"
+  release:
+    tag_name: $VERSION
+    name: $VERSION
+    ref: $CI_COMMIT_SHA
+    description: CHANGES.md

@@ -161,8 +161,7 @@
 <dialog id="sync" aria-labelledby="syncTitle">
   <h2 id="syncTitle">Sync presets</h2>
   <p id="syncText"></p>
-  <button class="plain" id="syncNow">Copy now</button>
-  <button class="plain" id="syncLater">Not now</button>
+  <button class="plain" id="syncOk">OK</button>
 </dialog>
 
 <section id="sheet">
@@ -495,23 +494,27 @@ function syncItem() {
     localStorage.sync = (sync = !sync) ? '1' : '';
     render({});
     if (!sync) return;
-    $('syncText').textContent = `Changes will now be stored on all speakers. Copy to all ${speakers.length} now?`;
-    $('sync').showModal();
+    syncAll();
   };
   return item;
 }
 $('sync').onclick = e => e.stopPropagation();
-$('syncLater').onclick = () => $('sync').close();
-$('syncNow').onclick = async () => {
-  $('sync').close();
-  $('status').className = '';
-  $('status').textContent = 'Copying presets…';
+$('syncOk').onclick = () => $('sync').close();
+// switching sync on copies the shown speaker's presets to all others at once
+async function syncAll() {
+  const n = speakers.length;
+  $('syncText').textContent = 'Syncing…';
+  $('syncOk').disabled = true;
+  $('sync').showModal();
   try {
     const state = await call('/api/sync' + who(), { method: 'POST' });
     render(state);
-    if (!state.syncFailed.length) $('status').textContent = 'Presets copied.';
-  } catch (err) { $('status').className = 'error'; $('status').textContent = err.message; }
-};
+    $('syncText').textContent = state.syncFailed.length
+      ? `Not synced to: ${state.syncFailed.join(', ')}. Is it switched on? Changes will now be stored on all ${n} speakers.`
+      : `Synced, and changes will now be stored on all ${n} speakers.`;
+  } catch (err) { $('syncText').textContent = err.message; }
+  $('syncOk').disabled = false;
+}
 
 function showQr(url) {
   const m = qrMatrix(url), n = m.length + 8;  // 4 modules of quiet zone on each side

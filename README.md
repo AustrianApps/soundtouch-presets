@@ -45,7 +45,7 @@ Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wa
 
 | Platform | From the app store | Manually |
 | --- | --- | --- |
-| **TrueNAS** (24.10+) | Requested for the app catalog ([pull request](https://github.com/truenas/apps/pull/6943)), not available yet | Apps → Discover Apps → ⋮ → **Install via YAML**, paste the [compose text](#docker-manually) |
+| **TrueNAS** (24.10+) | – | Apps → Discover Apps → ⋮ → **Install via YAML**, paste the [compose text](#docker-manually) |
 | **Synology** (DSM 7.2+) | – | Container Manager → Project → **Create**, paste the [compose text](#docker-manually). Or install the `soundtouch-presets-synology-….spk` from [Releases](https://github.com/AustrianApps/soundtouch-presets/releases) via Package Center → Manual Install |
 | **Home Assistant** | <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FAustrianApps%2Fsoundtouch-presets"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add repository to my Home Assistant" height="32"></a><br>Then install **SoundTouch presets** | Settings → Apps → Install app → ⋮ → **Repositories**, add `https://github.com/AustrianApps/soundtouch-presets`, install **SoundTouch presets** |
 | **Unraid** | **Apps** tab, search for **soundtouch-presets** | Docker → **Add Container**, repository `ghcr.io/austrianapps/soundtouch-presets:latest`, host port 8423 → container port 8080 ([template](packaging/unraid/soundtouch-presets.xml)) |
@@ -58,7 +58,7 @@ Then, on any platform:
 2. Press **Connect speaker**. The speaker restarts once, which takes about a minute.
 3. Tap a preset, pick a station, and press the matching button on the speaker.
 
-With several speakers, switch between them in the menu (top right) and connect each one once. This has so far been tried with a single speaker only, so [reports](#help-wanted-other-speakers) from homes with two or more are welcome. The Synology package, the Unraid listing and the Home Assistant app are new and not yet confirmed on real devices.
+With several speakers, switch between them in the menu (top right) and connect each one once. This has so far been tried with a single speaker only, so [reports](#help-wanted-other-speakers) from homes with two or more are welcome.
 
 ### Docker manually
 

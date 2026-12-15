@@ -490,7 +490,8 @@ function syncItem() {
   item.ariaChecked = sync;
   item.append(el('span', 'switch'), `Sync presets (${speakers.length} devices)`);
   item.title = 'Store every change on all speakers';
-  item.onclick = () => {
+  item.onclick = e => {
+    e.stopPropagation();  // the menu stays open, so the switch is seen changing
     localStorage.sync = (sync = !sync) ? '1' : '';
     render({});
     if (!sync) return;
@@ -501,6 +502,7 @@ function syncItem() {
   };
   return item;
 }
+$('sync').onclick = e => e.stopPropagation();
 $('syncLater').onclick = () => $('sync').close();
 $('syncNow').onclick = async () => {
   $('sync').close();

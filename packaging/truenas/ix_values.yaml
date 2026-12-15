@@ -1,0 +1,10 @@
+images:
+  image:
+    repository: registry.gitlab.com/didldum/soundtouch-presets
+    tag: "1.1.0"
+
+consts:
+  container_name: soundtouch-presets
+  internal_http_port: 8080
+  run_as_user: 65534
+  run_as_group: 65534

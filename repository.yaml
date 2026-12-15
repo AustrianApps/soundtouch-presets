@@ -1,0 +1,4 @@
+# Lets Home Assistant use this project as an app repository (see homeassistant/).
+name: SoundTouch presets
+url: https://gitlab.com/didldum/soundtouch-presets
+maintainer: Apps GmbH

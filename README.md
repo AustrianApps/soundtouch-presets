@@ -28,19 +28,20 @@ It does one thing: **the physical preset buttons work again, as simply and as re
 - Any stream URL can be entered by hand
 - https-only stations work too: the service relays them, because the speaker itself can only fetch plain http
 - Presets that have gone offline are marked on the page
+- Speakers are found automatically; several speakers can be managed from one page
 - Can be added to a phone's home screen
 - Menu (top right) → **QR Code**: shows a code that opens the page, with a **Print** button for a cut-out sticker to put on the speaker, so everyone at home can change the presets
 
 ## What you need
 
-- A SoundTouch speaker on your home network with a fixed IP address (set a DHCP reservation in your router)
-- A machine that is always on and runs Docker: a NAS, a Raspberry Pi, a home server
+- A SoundTouch speaker on your home network
+- A machine in the same network that is always on and runs Docker: a NAS, a Raspberry Pi, a home server, a PC
 
-Tested with a SoundTouch Portable on firmware 27.0.6. Other SoundTouch models use the same firmware family and should work the same way, but have not been tested yet. Reports are welcome.
+Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wanted-other-speakers) for other models.
 
 ## Install
 
-1. Take [`docker-compose.yml`](docker-compose.yml) and replace the two placeholders:
+1. Start the container. No settings are needed in most home networks:
 
    ```yaml
    services:
@@ -48,27 +49,27 @@ Tested with a SoundTouch Portable on firmware 27.0.6. Other SoundTouch models us
        image: registry.gitlab.com/didldum/soundtouch-presets:latest
        container_name: soundtouch-presets
        restart: unless-stopped
-       environment:
-         SPEAKER_HOST: 192.168.1.50             # your speaker's IP
-         PUBLIC_URL: http://192.168.1.10:8081   # the Docker machine's IP + host port, plain http
-         COUNTRY: AT                            # optional, two-letter country code
        ports:
-         - "8081:8080"                          # host:container, change only the first number if 8081 is taken
+         - "8081:8080"   # host:container, change only the first number if 8081 is taken
    ```
 
-2. Start it (see the short guides below).
-3. Open `http://<docker machine's IP>:8081` in a browser and press **Connect speaker**. The speaker restarts once, which takes about a minute.
+2. Open the page **by the IP address** of that machine, e.g. `http://192.168.1.10:8081`. Your speakers are found automatically.
+3. Press **Connect speaker**. The speaker restarts once, which takes about a minute.
 4. Tap a preset, pick a station, and press the matching button on the speaker.
+
+With several speakers, switch between them in the menu (top right) and connect each one once.
 
 Use a version tag such as `:1.0.0` (or `:1` for the newest 1.x) instead of `:latest` if you prefer to decide yourself when to update. Versions and their changes are listed under [Releases](https://gitlab.com/didldum/soundtouch-presets/-/releases).
 
 ### TrueNAS (24.10 or newer)
 
-**Apps → Discover Apps → ⋮ → Install via YAML**, give it a name, paste the compose text from above with your addresses, **Save**.
+**Apps → Discover Apps → ⋮ → Install via YAML**, give it a name, paste the compose text from above, **Save**.
 
 ### Synology (DSM 7.2 or newer)
 
-Install **Container Manager** from the Package Center. Then **Container Manager → Project → Create**, pick a name and an existing folder (create one in File Station first), choose **Create docker-compose.yml**, paste the compose text with your addresses, and finish the wizard.
+Install **Container Manager** from the Package Center. Then **Container Manager → Project → Create**, pick a name and an existing folder (create one in File Station first), choose **Create docker-compose.yml**, paste the compose text, and finish the wizard.
+
+Alternatively, each [release](https://gitlab.com/didldum/soundtouch-presets/-/releases) has a Synology package (`.spk`, DSM 7.2.1 or newer) for **Package Center → Manual Install**. It is new and not yet confirmed on a real Synology.
 
 ### Raspberry Pi (or any Linux machine)
 
@@ -76,19 +77,41 @@ Install **Container Manager** from the Package Center. Then **Container Manager 
 curl -fsSL https://get.docker.com | sudo sh
 ```
 
-Save the compose text with your addresses as `docker-compose.yml`, then in the same folder:
+Save the compose text as `docker-compose.yml`, then in the same folder:
 
 ```bash
 sudo docker compose up -d
 ```
 
+### Windows
+
+Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and enable **Settings → General → Start Docker Desktop when you sign in**. Save the compose text as `docker-compose.yml` in a folder, open a terminal in that folder and run:
+
+```
+docker compose up -d
+```
+
+When Windows asks, allow Docker through the firewall for private networks: the speaker has to reach the PC. Open the page as `http://<the PC's IP address>:8081`, not as `localhost`. The PC has to be on whenever the preset buttons should work.
+
+### Home Assistant
+
+In Home Assistant: **Settings → Apps → Install app → ⋮ → Repositories**, add `https://gitlab.com/didldum/soundtouch-presets`, then install **SoundTouch presets** and start it. Open `http://<Home Assistant's IP address>:8081`. Not yet confirmed on a real Home Assistant.
+
+### Unraid
+
+**Docker → Add Container**, set Repository to `registry.gitlab.com/didldum/soundtouch-presets:latest` and add a port mapping from host port 8081 to container port 8080. A ready-made template is in [`packaging/unraid/`](packaging/unraid/soundtouch-presets.xml).
+
 ## Settings
 
-| Variable | Required | Meaning |
-| --- | --- | --- |
-| `SPEAKER_HOST` | yes | IP address or hostname of the speaker |
-| `PUBLIC_URL` | yes | Address under which the **speaker** reaches this service. Must be plain `http://` with an IP address and the host port. The speaker cannot use https, so do not put a reverse-proxy address here. |
-| `COUNTRY` | no | Two-letter country code for the station picker's start page. Without it the browser's language decides. |
+All optional.
+
+| Variable | Meaning |
+| --- | --- |
+| `SPEAKER_HOST` | IP address of the speaker, several separated by commas. Set it if the speaker is not found automatically, for example because it is in a different network than the machine running Docker. |
+| `PUBLIC_URL` | Address under which the **speaker** reaches this service: plain `http://`, an IP address and the host port, e.g. `http://192.168.1.10:8081`. Set it if you only open the page through an https reverse proxy; the speaker cannot use https. |
+| `COUNTRY` | Two-letter country code for the station picker's start page. Without it the browser's language decides. |
+
+[`docker-compose.yml`](docker-compose.yml) contains all three as comments.
 
 The web page itself may be put behind an https reverse proxy if you like. It has no login, so keep it inside your home network.
 
@@ -100,7 +123,9 @@ SoundTouch speakers look up internet radio through a service registry that used 
 2. When a button is pressed, the speaker asks this service for the station and gets back a stream address.
 3. The speaker plays the stream, relayed through this service so that https stations work too.
 
-If the service is not running, the buttons show an error on the speaker and work again as soon as it is back. After a power cut the speaker may need about a minute once the service is up.
+Speakers are found by looking through the home network the page is opened from. The address given to the speaker is the one you opened the page at, which is why it has to be the IP address.
+
+If the service is not running, the buttons show an error on the speaker and work again as soon as it is back. After a power cut the speaker may need about a minute once the service is up. If the machine running the service gets a new IP address, open the page at the new address and press **Connect speaker** again; a fixed address in your router avoids that.
 
 ## Undo
 
@@ -114,6 +139,10 @@ sys reboot
 
 Presets saved through this project stay on the speaker but will not play without the service.
 
+## Help wanted: other speakers
+
+So far this is confirmed on one model only, the SoundTouch Portable. If you own a SoundTouch 10, 20, 30, a Wave SoundTouch, a SoundTouch soundbar or an SA-5 amplifier, please try it and [file a short report](https://gitlab.com/didldum/soundtouch-presets/-/issues/new?issuable_template=Speaker%20report), also when everything simply works. Model, firmware version and whether the buttons play are enough. Reports about the install guides (TrueNAS, Synology, Home Assistant, Unraid, Windows) are just as welcome.
+
 ## Related projects
 
 Thanks to the people who worked out how SoundTouch speakers talk to their servers. These projects go further than this one and are worth a look if you want more than the preset buttons:
@@ -121,6 +150,10 @@ Thanks to the people who worked out how SoundTouch speakers talk to their server
 - [soundcork](https://github.com/timvw/soundcork)
 - [opencloudtouch](https://github.com/opencloudtouch/opencloudtouch)
 - [Bose-SoundTouch](https://github.com/gesellix/Bose-SoundTouch)
+
+## License
+
+[MIT](LICENSE)
 
 ## Disclaimer
 

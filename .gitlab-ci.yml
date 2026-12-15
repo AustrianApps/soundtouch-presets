@@ -5,8 +5,9 @@
 #   fix: / perf:              -> patch  (1.0.0 -> 1.0.1)
 #   feat:                     -> minor  (1.0.0 -> 1.1.0)
 #   type!: / BREAKING CHANGE  -> major  (1.0.0 -> 2.0.0)
-# Then the image is published as :X.Y.Z, :X.Y and :X, and a GitLab release with
-# tag X.Y.Z and the changelog is created.
+# Then the image is published as :X.Y.Z, :X.Y and :X, the Synology package is
+# built, a GitLab release with tag X.Y.Z and the changelog is created, and the
+# version of the Home Assistant app (homeassistant/config.yaml) is raised.
 
 stages: [build, version, publish, release]
 
@@ -29,6 +30,31 @@ build:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - docker buildx build --platform "$PLATFORMS" --push -t "$CI_REGISTRY_IMAGE:latest" .
+
+# install packages for other platforms: files are well-formed, the Synology package builds
+packages:
+  stage: build
+  image: alpine:3.21
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - apk add --no-cache py3-yaml libxml2-utils
+    - |
+      python3 - <<'PY'
+      import glob, json, yaml
+      files = ["repository.yaml", "docker-compose.yml"] + glob.glob("homeassistant/**/*.yaml", recursive=True) \
+          + [f for f in glob.glob("packaging/truenas/**/*.yaml", recursive=True) if "/templates/docker-compose" not in f]
+      for f in files:
+          yaml.safe_load(open(f))
+      ha = yaml.safe_load(open("homeassistant/config.yaml"))
+      assert all(k in ha for k in ("name", "version", "slug", "description", "arch")), "Home Assistant config incomplete"
+      for f in glob.glob("packaging/synology/conf/*"):
+          json.load(open(f))
+      print("checked", len(files), "YAML files")
+      PY
+    - xmllint --noout packaging/unraid/*.xml
+    - for f in ci/*.sh packaging/synology/scripts/*; do sh -n "$f"; done
+    - sh ci/build-spk.sh 0.0.0 && tar -tf dist/SoundTouchPresets-0.0.0.spk
 
 version:
   stage: version
@@ -59,12 +85,25 @@ publish:
     - docker buildx build --platform "$PLATFORMS" --push
         -t "$CI_REGISTRY_IMAGE:$VERSION" -t "$CI_REGISTRY_IMAGE:$VERSION_MINOR" -t "$CI_REGISTRY_IMAGE:$VERSION_MAJOR" .
 
+synology:
+  stage: publish
+  image: alpine:3.21
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs: [version]
+  script:
+    - apk add --no-cache curl
+    - sh ci/build-spk.sh "$VERSION"
+    - curl --fail --silent --show-error --header "JOB-TOKEN:$CI_JOB_TOKEN"
+        --upload-file "dist/SoundTouchPresets-$VERSION.spk"
+        "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/synology/$VERSION/SoundTouchPresets-$VERSION.spk"
+
 release:
   stage: release
   image: registry.gitlab.com/gitlab-org/cli:latest
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  needs: [version, publish]
+  needs: [version, publish, synology]
   script:
     - echo "Releasing $VERSION"
   release:
@@ -72,3 +111,26 @@ release:
     name: $VERSION
     ref: $CI_COMMIT_SHA
     description: CHANGES.md
+    assets:
+      links:
+        - name: Synology package (SoundTouchPresets-$VERSION.spk)
+          url: $CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/synology/$VERSION/SoundTouchPresets-$VERSION.spk
+          link_type: package
+
+# Home Assistant offers an update when the version in homeassistant/config.yaml changes.
+# Needs Settings > CI/CD > Job token permissions > "Allow Git push requests to the repository".
+homeassistant:
+  stage: release
+  image: alpine:3.21
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs: [version, release]
+  allow_failure: true
+  script:
+    - apk add --no-cache git
+    - sed -i "s/^version:.*/version: \"$VERSION\"/" homeassistant/config.yaml
+    - sed -i "s/^app_version:.*/app_version: $VERSION/" packaging/truenas/app.yaml
+    - sed -i "s/^    tag:.*/    tag: \"$VERSION\"/" packaging/truenas/ix_values.yaml
+    - git diff --quiet && exit 0
+    - git -c user.name="Release pipeline" -c user.email="noreply@gitlab.com" commit -am "chore: packages for $VERSION [skip ci]"
+    - git push "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "HEAD:$CI_DEFAULT_BRANCH"

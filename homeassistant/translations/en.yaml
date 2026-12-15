@@ -1,0 +1,2 @@
+network:
+  8080/tcp: Web page, also used by the speaker (keep it enabled)

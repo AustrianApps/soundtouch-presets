@@ -1,0 +1,3 @@
+#!/bin/sh
+# Container Manager starts and stops the project (see conf/resource); nothing to do here.
+exit 0

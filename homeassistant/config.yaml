@@ -1,0 +1,18 @@
+name: SoundTouch presets
+# set by the release pipeline; Home Assistant pulls the image with this tag
+version: "1.1.0"
+slug: soundtouch_presets
+description: Make the preset buttons of Bose SoundTouch speakers play internet radio again
+url: https://gitlab.com/didldum/soundtouch-presets
+arch:
+  - aarch64
+  - amd64
+image: registry.gitlab.com/didldum/soundtouch-presets
+init: false
+startup: services
+boot: auto
+ports:
+  8080/tcp: 8081
+ports_description:
+  8080/tcp: Web page, also used by the speaker (keep it enabled)
+webui: http://[HOST]:[PORT:8080]

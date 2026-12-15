@@ -1,0 +1,7 @@
+services:
+  soundtouch-presets:
+    image: registry.gitlab.com/didldum/soundtouch-presets:@VERSION@
+    container_name: soundtouch-presets
+    restart: unless-stopped
+    ports:
+      - "8081:8080"

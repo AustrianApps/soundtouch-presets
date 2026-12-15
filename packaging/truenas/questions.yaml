@@ -1,0 +1,93 @@
+groups:
+  - name: SoundTouch presets Configuration
+    description: Configure SoundTouch presets
+  - name: Network Configuration
+    description: Configure Network for SoundTouch presets
+  - name: Resources Configuration
+    description: Configure Resources for SoundTouch presets
+
+questions:
+  - variable: soundtouch
+    label: ""
+    group: SoundTouch presets Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: additional_envs
+          label: Additional Environment Variables
+          description: |
+            Normally none are needed: speakers are found automatically.</br>
+            SPEAKER_HOST, PUBLIC_URL and COUNTRY can be set here if required.
+          schema:
+            type: list
+            default: []
+            items:
+              - variable: env
+                label: Environment Variable
+                schema:
+                  type: dict
+                  attrs:
+                    - variable: name
+                      label: Name
+                      schema:
+                        type: string
+                        required: true
+                    - variable: value
+                      label: Value
+                      schema:
+                        type: string
+
+  - variable: network
+    label: ""
+    group: Network Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: web_port
+          label: WebUI Port
+          description: The speaker uses this port too, so it must stay published.
+          schema:
+            type: dict
+            attrs:
+              - variable: bind_mode
+                label: Port Bind Mode
+                schema:
+                  type: string
+                  default: "published"
+                  enum:
+                    - value: "published"
+                      description: Publish port on the host for external access
+              - variable: port_number
+                label: Port Number
+                schema:
+                  type: int
+                  default: 30281
+                  min: 1
+                  max: 65535
+                  required: true
+
+  - variable: resources
+    label: ""
+    group: Resources Configuration
+    schema:
+      type: dict
+      attrs:
+        - variable: limits
+          label: Limits
+          schema:
+            type: dict
+            attrs:
+              - variable: cpus
+                label: CPUs
+                description: CPUs limit for SoundTouch presets.
+                schema:
+                  type: int
+                  default: 2
+                  required: true
+              - variable: memory
+                label: Memory (in MB)
+                description: Memory limit for SoundTouch presets.
+                schema:
+                  type: int
+                  default: 4096
+                  required: true

@@ -1,0 +1,71 @@
+# A release is made by starting this workflow by hand (Actions > Release > Run workflow).
+# It reads the Conventional Commits since the last version tag:
+#   fix: / perf:              -> patch  (1.0.0 -> 1.0.1)
+#   feat:                     -> minor  (1.0.0 -> 1.1.0)
+#   type!: / BREAKING CHANGE  -> major  (1.0.0 -> 2.0.0)
+# Then it raises the version in the Home Assistant and TrueNAS files, tags X.Y.Z,
+# publishes the image as :X.Y.Z, :X.Y and :X, builds the Synology package and
+# creates a GitHub release with the changelog.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only work out the version and build everything, publish nothing
+        type: boolean
+        default: false
+
+env:
+  IMAGE: ghcr.io/austrianapps/soundtouch-presets
+  PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version and changelog
+        run: |
+          sh ci/version.sh
+          cat version.env >> "$GITHUB_ENV"
+
+      - name: Raise package versions, tag
+        run: |
+          sed -i "s/^version:.*/version: \"$VERSION\"/" homeassistant/config.yaml
+          sed -i "s/^app_version:.*/app_version: $VERSION/" packaging/truenas/app.yaml
+          sed -i "s/^    tag:.*/    tag: \"$VERSION\"/" packaging/truenas/ix_values.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --quiet || git commit -am "chore: release $VERSION [skip ci]"
+          git tag -a "$VERSION" -m "$VERSION"
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Images
+        run: |
+          docker buildx build --platform "$PLATFORMS" ${{ inputs.dry_run && ' ' || '--push' }} \
+            -t "$IMAGE:$VERSION" -t "$IMAGE:$VERSION_MINOR" -t "$IMAGE:$VERSION_MAJOR" .
+
+      - name: Synology package
+        run: sh ci/build-spk.sh "$VERSION"
+
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push origin HEAD:main "$VERSION"
+          gh release create "$VERSION" dist/*.spk --title "$VERSION" --notes-file CHANGES.md

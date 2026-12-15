@@ -1,0 +1,36 @@
+# Every push to main publishes the image as :latest and checks the install packages.
+name: Build
+
+on:
+  push:
+    branches: [main]
+
+env:
+  IMAGE: ghcr.io/austrianapps/soundtouch-presets
+  # the Dockerfile runs no commands, so the ARM images (Raspberry Pi, ARM NAS) build without emulation
+  PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker buildx build --platform "$PLATFORMS" --push -t "$IMAGE:latest" .
+
+  # install packages for other platforms: files are well-formed, the Synology package builds
+  packages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh ci/check-packages.sh

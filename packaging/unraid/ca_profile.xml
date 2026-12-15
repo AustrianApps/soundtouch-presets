@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <CommunityApplications>
   <Profile>Maintainer of SoundTouch presets: makes the preset buttons of Bose SoundTouch speakers play internet radio again.</Profile>
-  <Icon>https://gitlab.com/didldum/soundtouch-presets/-/raw/main/docs/icon.png</Icon>
-  <WebPage>https://gitlab.com/didldum/soundtouch-presets</WebPage>
+  <Icon>https://raw.githubusercontent.com/AustrianApps/soundtouch-presets/main/docs/icon.png</Icon>
+  <WebPage>https://github.com/AustrianApps/soundtouch-presets</WebPage>
 </CommunityApplications>

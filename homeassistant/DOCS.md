@@ -6,4 +6,4 @@
 
 The page is not shown inside the Home Assistant sidebar on purpose: the speaker itself needs to reach the same port, so it has to stay a normal port on your network.
 
-More: https://gitlab.com/didldum/soundtouch-presets
+More: https://github.com/AustrianApps/soundtouch-presets

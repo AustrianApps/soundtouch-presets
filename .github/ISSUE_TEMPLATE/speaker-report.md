@@ -1,4 +1,9 @@
-<!-- Thank you! Reports for every SoundTouch model help, also when everything works. -->
+---
+name: Speaker report
+about: Tell us how it works with your SoundTouch model, also when everything simply works
+title: "Speaker report: "
+labels: speaker report
+---
 
 **Speaker model** (e.g. SoundTouch 10, 20, 30, Portable, Wave, SA-5):
 

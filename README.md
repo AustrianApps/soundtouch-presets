@@ -46,7 +46,7 @@ Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wa
    ```yaml
    services:
      soundtouch-presets:
-       image: registry.gitlab.com/didldum/soundtouch-presets:latest
+       image: ghcr.io/austrianapps/soundtouch-presets:latest
        container_name: soundtouch-presets
        restart: unless-stopped
        ports:
@@ -59,7 +59,7 @@ Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wa
 
 With several speakers, switch between them in the menu (top right) and connect each one once.
 
-Use a version tag such as `:1.0.0` (or `:1` for the newest 1.x) instead of `:latest` if you prefer to decide yourself when to update. Versions and their changes are listed under [Releases](https://gitlab.com/didldum/soundtouch-presets/-/releases).
+Use a version tag such as `:1.0.0` (or `:1` for the newest 1.x) instead of `:latest` if you prefer to decide yourself when to update. Versions and their changes are listed under [Releases](https://github.com/AustrianApps/soundtouch-presets/releases).
 
 ### TrueNAS (24.10 or newer)
 
@@ -69,7 +69,7 @@ Use a version tag such as `:1.0.0` (or `:1` for the newest 1.x) instead of `:lat
 
 Install **Container Manager** from the Package Center. Then **Container Manager → Project → Create**, pick a name and an existing folder (create one in File Station first), choose **Create docker-compose.yml**, paste the compose text, and finish the wizard.
 
-Alternatively, each [release](https://gitlab.com/didldum/soundtouch-presets/-/releases) has a Synology package (`.spk`, DSM 7.2.1 or newer) for **Package Center → Manual Install**. It is new and not yet confirmed on a real Synology.
+Alternatively, each [release](https://github.com/AustrianApps/soundtouch-presets/releases) has a Synology package (`.spk`, DSM 7.2.1 or newer) for **Package Center → Manual Install**. It is new and not yet confirmed on a real Synology.
 
 ### Raspberry Pi (or any Linux machine)
 
@@ -95,11 +95,11 @@ When Windows asks, allow Docker through the firewall for private networks: the s
 
 ### Home Assistant
 
-In Home Assistant: **Settings → Apps → Install app → ⋮ → Repositories**, add `https://gitlab.com/didldum/soundtouch-presets`, then install **SoundTouch presets** and start it. Open `http://<Home Assistant's IP address>:8081`. Not yet confirmed on a real Home Assistant.
+In Home Assistant: **Settings → Apps → Install app → ⋮ → Repositories**, add `https://github.com/AustrianApps/soundtouch-presets`, then install **SoundTouch presets** and start it. Open `http://<Home Assistant's IP address>:8081`. Not yet confirmed on a real Home Assistant.
 
 ### Unraid
 
-**Docker → Add Container**, set Repository to `registry.gitlab.com/didldum/soundtouch-presets:latest` and add a port mapping from host port 8081 to container port 8080. A ready-made template is in [`packaging/unraid/`](packaging/unraid/soundtouch-presets.xml).
+**Docker → Add Container**, set Repository to `ghcr.io/austrianapps/soundtouch-presets:latest` and add a port mapping from host port 8081 to container port 8080. A ready-made template is in [`packaging/unraid/`](packaging/unraid/soundtouch-presets.xml).
 
 ## Settings
 
@@ -141,7 +141,7 @@ Presets saved through this project stay on the speaker but will not play without
 
 ## Help wanted: other speakers
 
-So far this is confirmed on one model only, the SoundTouch Portable. If you own a SoundTouch 10, 20, 30, a Wave SoundTouch, a SoundTouch soundbar or an SA-5 amplifier, please try it and [file a short report](https://gitlab.com/didldum/soundtouch-presets/-/issues/new?issuable_template=Speaker%20report), also when everything simply works. Model, firmware version and whether the buttons play are enough. Reports about the install guides (TrueNAS, Synology, Home Assistant, Unraid, Windows) are just as welcome.
+So far this is confirmed on one model only, the SoundTouch Portable. If you own a SoundTouch 10, 20, 30, a Wave SoundTouch, a SoundTouch soundbar or an SA-5 amplifier, please try it and [file a short report on GitHub](https://github.com/AustrianApps/soundtouch-presets/issues/new?template=speaker-report.md), also when everything simply works. Model, firmware version and whether the buttons play are enough. Reports about the install guides (TrueNAS, Synology, Home Assistant, Unraid, Windows) are just as welcome.
 
 ## Related projects
 

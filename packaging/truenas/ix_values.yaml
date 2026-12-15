@@ -1,6 +1,6 @@
 images:
   image:
-    repository: registry.gitlab.com/didldum/soundtouch-presets
+    repository: ghcr.io/austrianapps/soundtouch-presets
     tag: "1.1.0"
 
 consts:

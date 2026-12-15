@@ -1,6 +1,6 @@
 services:
   soundtouch-presets:
-    image: registry.gitlab.com/didldum/soundtouch-presets:@VERSION@
+    image: ghcr.io/austrianapps/soundtouch-presets:@VERSION@
     container_name: soundtouch-presets
     restart: unless-stopped
     ports:

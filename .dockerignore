@@ -1,5 +1,5 @@
 .git
-.gitlab-ci.yml
+.github
 docker-compose.yml
 __pycache__
 .claude

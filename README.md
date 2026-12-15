@@ -10,6 +10,20 @@ Bose has shut down the cloud services behind its SoundTouch speakers. The speake
   <img src="docs/qr.png" width="260" alt="QR code that opens the page">
 </p>
 
+## Runs on
+
+<p>
+  <a href="#install"><img src="https://img.shields.io/badge/TrueNAS-0095D5?style=for-the-badge&amp;logo=truenas&amp;logoColor=white" alt="TrueNAS" height="28"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Synology-B5B5B6?style=for-the-badge&amp;logo=synology&amp;logoColor=white" alt="Synology" height="28"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Home%20Assistant-18BCF2?style=for-the-badge&amp;logo=homeassistant&amp;logoColor=white" alt="Home Assistant" height="28"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Unraid-F15A2C?style=for-the-badge&amp;logo=unraid&amp;logoColor=white" alt="Unraid" height="28"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Raspberry%20Pi-A22846?style=for-the-badge&amp;logo=raspberrypi&amp;logoColor=white" alt="Raspberry Pi" height="28"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Ubuntu-E95420?style=for-the-badge&amp;logo=ubuntu&amp;logoColor=white" alt="Ubuntu" height="28"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Debian-A81D33?style=for-the-badge&amp;logo=debian&amp;logoColor=white" alt="Debian" height="28"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&amp;logo=linux&amp;logoColor=black" alt="Linux" height="28"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Windows-0078D4?style=for-the-badge&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMGgxMS40djExLjRIMHpNMTIuNiAwSDI0djExLjRIMTIuNnpNMCAxMi42aDExLjRWMjRIMHpNMTIuNiAxMi42SDI0VjI0SDEyLjZ6Ii8%2BPC9zdmc%2B&amp;logoColor=white" alt="Windows" height="28"></a>
+</p>
+
 ## What makes this project different
 
 It does one thing: **the physical preset buttons work again, as simply and as reliably as possible.**

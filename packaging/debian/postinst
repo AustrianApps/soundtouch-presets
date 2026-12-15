@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+# /run/systemd/system is missing where systemd is not running, e.g. while an image is being built
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  if [ -z "$2" ]; then
+    systemctl enable --now soundtouch-presets.service
+  else
+    systemctl try-restart soundtouch-presets.service
+  fi
+fi

@@ -5,9 +5,12 @@
 #   type!: / BREAKING CHANGE  -> major  (1.0.0 -> 2.0.0)
 # The page's texts are translated locally right before a release (see ci/translate.py); the release stops
 # if a text is left to translate. Then it raises the version in the Home Assistant, TrueNAS and Snap files, tags X.Y.Z,
-# publishes the image as :X.Y.Z, :X.Y, :X and :latest, builds the Synology package and the Snap,
-# creates a GitHub release with the changelog and publishes the Snap to the Snap Store.
-# The Snap Store login is the secret SNAPCRAFT of the environment "ci" (made with "snapcraft export-login").
+# publishes the image as :X.Y.Z, :X.Y, :X and :latest, builds the Synology package, the Debian package and the Snap,
+# creates a GitHub release with the changelog, puts the Debian package into the apt repository on GitHub Pages
+# (branch gh-pages) and publishes the Snap to the Snap Store.
+# Secrets of the environment "ci": SNAPCRAFT is the Snap Store login (made with "snapcraft export-login"),
+# APT_SIGNING_KEY the armored private GPG key that signs the apt repository. Without APT_SIGNING_KEY the apt
+# repository is left as it is.
 name: Release
 
 on:
@@ -69,6 +72,9 @@ jobs:
       - name: Synology package
         run: sh ci/build-spk.sh "$VERSION"
 
+      - name: Debian package
+        run: sh ci/build-deb.sh "$VERSION"
+
       - name: Snap
         id: snap
         uses: snapcore/action-build@v1
@@ -79,7 +85,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git push origin HEAD:main "$VERSION"
-          gh release create "$VERSION" dist/*.spk "${{ steps.snap.outputs.snap }}" --title "$VERSION" --notes-file CHANGES.md
+          gh release create "$VERSION" dist/*.spk dist/*.deb "${{ steps.snap.outputs.snap }}" --title "$VERSION" --notes-file CHANGES.md
+
+      - name: apt repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ -z "$APT_SIGNING_KEY" ]; then
+            echo "::warning::APT_SIGNING_KEY is not set, the apt repository was not updated"
+            exit 0
+          fi
+          command -v apt-ftparchive >/dev/null || sudo apt-get install -y -qq apt-utils
+          sh ci/build-apt.sh dist/*.deb
+          if [ "$DRY_RUN" = true ]; then exit 0; fi
+          cd dist/site
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "apt repository $VERSION"
+          git push -f "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}" gh-pages
 
       - name: Snap Store
         if: ${{ !inputs.dry_run }}

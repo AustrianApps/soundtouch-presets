@@ -1,0 +1,17 @@
+# Settings of SoundTouch presets. All optional: remove the "#" in front of a line to use it.
+# After a change: sudo systemctl restart soundtouch-presets
+
+# Port of the web page.
+#PORT=8423
+
+# IP address of the speaker, several separated by commas. Set it if the speaker
+# is not found automatically.
+#SPEAKER_HOST=192.168.1.50
+
+# Address under which the speaker reaches this service: plain http, the IP
+# address of this machine and the port. Set it if you only open the page through
+# an https reverse proxy.
+#PUBLIC_URL=http://192.168.1.10:8423
+
+# Two-letter country code for the station picker's start page, e.g. AT, DE, US.
+#COUNTRY=AT

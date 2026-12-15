@@ -117,12 +117,14 @@
 
   /* printed page: the code inside a cut line, with room around it so it still scans */
   #sheet { display: none; }
+  @page { margin: 0; }
   @media print {
     html, body { height: auto; overflow: visible; }
     body { display: block; padding: 0; background: #fff; color: #000; }
     body > *, dialog { display: none !important; }
     body > #sheet { display: block !important; padding: 15mm; font-size: 11pt; }
-    #cut { position: relative; width: 36mm; height: 36mm; padding: 2mm; border: .4mm dotted #000; }
+    /* page centre is the middle of a label on 3x7 sheets (63.5 x 38.1 mm, 70 x 42.3 mm) */
+    #cut { position: fixed; inset: 0; margin: auto; width: 36mm; height: 36mm; padding: 2mm; border: .4mm dotted #000; }
     #sheetCode svg { display: block; width: 100%; height: 100%; }
     #scissors { position: absolute; top: -3.2mm; left: 5mm; width: 6mm; height: 6mm; background: #fff; }
     #sheet p { max-width: 120mm; margin: 6mm 0 0; }

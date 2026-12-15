@@ -54,11 +54,11 @@
   .preset.broken .art::after { content: var(--offline, "Offline"); position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
                                background: #dc2626; color: #fff; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
 
-  #install { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 430px; margin: 0 auto; gap: 10px; align-items: center;
+  #install, #toast { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 430px; margin: 0 auto; gap: 10px; align-items: center;
              padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: Canvas; box-shadow: 0 4px 16px #0004; font-size: .9rem; }
-  #install:not([hidden]) { display: flex; }
-  #install span { flex: 1; }
-  #install .plain { padding: 6px 12px; }
+  #install:not([hidden]), #toast:not([hidden]) { display: flex; }
+  #install span, #toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #install .plain, #toast .plain { padding: 6px 12px; }
 
   /* station picker */
   #picker { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0;
@@ -199,6 +199,11 @@
   <button class="plain" id="installNo" data-t-label="dismiss">✕</button>
 </div>
 
+<div id="toast" role="status" hidden>
+  <span id="toastText"></span>
+  <button class="plain" id="undo" data-t="undo"></button>
+</div>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="bezel" clipPathUnits="objectBoundingBox"><path d="M0.015,0.16 Q0.015,0.09 0.05,0.085 Q0.5,0.005 0.95,0.085 Q0.985,0.09 0.985,0.16 L0.985,0.84 Q0.985,0.91 0.95,0.915 Q0.5,0.995 0.05,0.915 Q0.015,0.91 0.015,0.84 Z"/></clipPath></svg>
 
 <dialog id="picker">
@@ -288,7 +293,7 @@ function render(state) {
       item.append(el('span', 'radio'), sp.name);
       item.disabled = syncing() || speakers.length < 2;  // synced speakers hold the same presets, there is nothing to switch to
       item.title = sp.type;
-      item.onclick = () => { localStorage.speaker = speaker = sp.id; health = {}; $('presets').classList.add('loading'); load(); };
+      item.onclick = () => { hideToast(); localStorage.speaker = speaker = sp.id; health = {}; $('presets').classList.add('loading'); load(); };
       return item;
     }), syncItem(), el('hr'));
     if (!speakers.length) {
@@ -361,6 +366,7 @@ async function call(url, options) {
 }
 
 function openPicker(p) {
+  hideToast();
   editing = p;
   $('pickerTitle').textContent = t('preset', { id: p.id });
   $('q').value = '';
@@ -466,12 +472,32 @@ async function store(preset) {
   const hint = $('hint');
   hint.className = '';
   hint.textContent = t('saving');
+  const was = editing, url = `/api/preset/${was.id}${who()}${syncing() ? (who() ? '&' : '?') + 'sync=1' : ''}`;
   try {
-    const state = await call(`/api/preset/${editing.id}${who()}${syncing() ? (who() ? '&' : '?') + 'sync=1' : ''}`, { method: 'POST', body: JSON.stringify(preset) });
+    const state = await call(url, { method: 'POST', body: JSON.stringify(preset) });
     render(state);
     $('picker').close();
     check();
+    const now = presets.find(p => p.id === was.id);
+    // a preset of another source (Spotify, Bluetooth…) cannot be written back
+    if (!was.other && now && (now.url !== was.url || now.name !== was.name || now.image !== was.image))
+      offerUndo(now.url ? t('presetChanged', { id: was.id, name: now.name }) : t('presetCleared', { id: was.id }),
+        url, { name: was.name, url: was.url, image: was.image });
   } catch (err) { hint.className = 'error'; hint.textContent = err.message; }
+}
+
+const hideToast = () => { $('toast').hidden = true; };
+function offerUndo(text, url, was) {
+  $('toastText').textContent = text;
+  $('undo').onclick = async () => {
+    hideToast();
+    $('presets').classList.add('loading');
+    try {
+      render(await call(url, { method: 'POST', body: JSON.stringify(was) }));
+      check();
+    } catch (err) { $('presets').classList.remove('loading'); $('status').className = 'error'; $('status').textContent = err.message; }
+  };
+  $('toast').hidden = false;
 }
 
 $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });

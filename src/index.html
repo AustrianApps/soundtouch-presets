@@ -73,16 +73,29 @@
   .body { flex: 1; overflow: auto; padding: 16px 20px 28px; }
   #hint { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
   #hint.error { color: #dc2626; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
-  .card { text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 0; overflow: hidden;
-          background: transparent; display: flex; flex-direction: column; }
-  .card:hover, .card:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); outline: 0; }
-  .card .art { height: auto; aspect-ratio: 16 / 10; background: #8882; }
-  .card .art img { padding: 10px; }
-  .card .info { padding: 10px 12px 12px; }
-  .card .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card .meta { font-size: .8rem; color: var(--muted); margin-top: 2px; }
-  .card .tags { font-size: .75rem; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .card { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; }
+  .card:hover, .card:has(.pick:focus-visible) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .card .pick { flex: 1; min-width: 0; text-align: left; border: 0; padding: 0; background: transparent; outline: 0;
+                display: flex; flex-direction: column; }
+  .card .art { height: auto; aspect-ratio: 1; background: #8882; }
+  .card .art img { object-fit: cover; }
+  .card .title { margin: 8px 10px 10px; font-size: .9rem; font-weight: 600; line-height: 1.25; overflow: hidden;
+                 display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .card .more { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 50%; padding: 0;
+                background: #000a; color: #fff; font: italic 700 .9rem/1 Georgia, serif; }
+  .card .listen { right: auto; left: 6px; }
+  .card .listen svg { display: block; width: 16px; height: 16px; margin: auto; fill: currentColor; }
+  .card .more:hover, .card .more[aria-expanded="true"], .card .listen.on { background: var(--accent); }
+  .card .listen.on.wait { animation: pulse .5s ease-in-out infinite alternate; }
+  .card .more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card .cover { position: relative; width: 100%; }
+  .card .likes { position: absolute; right: 6px; bottom: 6px; padding: 2px 7px; border-radius: 10px; background: #000a; color: #fff; font-size: .72rem; }
+  /* lies over the card without taking its click: a tap anywhere still picks the station */
+  .card .details { position: absolute; inset: 0; padding: 10px 38px 10px 10px; overflow: hidden; pointer-events: none;
+                   background: Canvas; font-size: .78rem; overflow-wrap: anywhere; }
+  .card .details div:first-child { font-weight: 600; font-size: .85rem; }
+  .card .details div + div { margin-top: 6px; color: var(--muted); }
   .custom { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); align-items: center; }
   .custom input { flex: 1 1 180px; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid var(--line);
                   border-radius: 8px; background: transparent; color: inherit; }
@@ -372,21 +385,81 @@ async function search() {
     return;
   }
   if (mine !== seq) return;
+  stopPreview();
   hint.textContent = q ? tn('results', found.length, { q })
     : country ? t('popularIn', { country }) : t('popular');
   $('cards').replaceChildren(...found.map(s => {
-    const card = el('button', 'card');
-    card.type = 'button';
-    const info = el('div', 'info');
-    info.append(el('div', 'title', s.name),
-      el('div', 'meta', [s.country, s.codec, s.bitrate ? s.bitrate + ' kbit/s' : '', s.votes ? '♥ ' + s.votes : '']
-        .filter(Boolean).join(' · ')));
-    if (s.tags.length) info.append(el('div', 'tags', s.tags.join(', ')));
-    card.append(art(s.image, s.name), info);
-    card.title = s.url;
-    card.onclick = () => store({ name: s.name, url: s.url, image: s.image, uuid: s.uuid });
+    const card = el('div', 'card'), pick = el('button', 'pick'), more = el('button', 'more', 'i');
+    pick.type = more.type = 'button';
+    const cover = el('div', 'cover');
+    cover.append(art(s.image, s.name));
+    if (s.votes) cover.append(el('span', 'likes', '♥ ' + short(s.votes)));
+    pick.append(cover, el('div', 'title', s.name));
+    const listen = el('button', 'more listen');
+    listen.type = 'button';
+    icon(listen, false);
+    listen.onclick = () => preview(s, listen);
+    pick.title = s.name;
+    pick.onclick = () => store({ name: s.name, url: s.url, image: s.image, uuid: s.uuid });
+    const details = el('div', 'details');
+    details.hidden = true;
+    let host = s.url;
+    try { host = new URL(s.url).host; } catch {}
+    details.append(...[s.name, [s.country, s.codec, s.bitrate ? s.bitrate + ' kbit/s' : '', s.votes ? '♥ ' + s.votes : '']
+      .filter(Boolean).join(' · '), s.tags.join(', '), host].filter(Boolean).map(line => el('div', '', line)));
+    more.ariaLabel = more.title = t('details');
+    more.ariaExpanded = false;
+    more.onclick = () => { details.hidden = !details.hidden; more.ariaExpanded = !details.hidden; };
+    card.append(pick, details, listen, more);
     return card;
   }));
+}
+
+const short = n => n < 1000 ? n : n < 1e6 ? Math.floor(n / 1000) + 'k' : Math.floor(n / 1e5) / 10 + 'M';
+
+// listening to a station in the browser before it is stored
+const player = new Audio();
+let playing = null;
+
+function icon(button, on) {
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${on ? 'M6 6h12v12H6z' : 'M8 5v14l11-7z'}"/></svg>`;
+  button.classList.toggle('on', on);
+  button.classList.toggle('wait', on);
+  button.ariaLabel = button.title = t(on ? 'stopPreview' : 'preview');
+}
+
+function stopPreview() {
+  player.onerror = player.onplaying = null;
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+  if (playing) icon(playing, false);
+  playing = null;
+}
+
+function preview(s, button) {
+  const again = playing === button;
+  stopPreview();
+  if (again) return;
+  $('hint').className = '';
+  icon(playing = button, true);
+  // the relay plays what the browser cannot fetch itself: plain http from an https page, playlists
+  const relay = '/stream/' + btoa(String.fromCharCode(...new TextEncoder().encode(s.url)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const sources = location.protocol === 'https:' && s.url.startsWith('http:') ? [relay] : [s.url, relay];
+  const next = () => {
+    if (!sources.length) {
+      stopPreview();
+      $('hint').className = 'error';
+      $('hint').textContent = t('noPreview', { name: s.name });
+      return;
+    }
+    player.src = sources.shift();
+    player.play().catch(() => {});
+  };
+  player.onerror = next;
+  player.onplaying = () => button.classList.remove('wait');
+  next();
 }
 
 async function store(preset) {
@@ -403,6 +476,7 @@ async function store(preset) {
 
 $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
 $('close').onclick = () => $('picker').close();
+$('picker').addEventListener('close', stopPreview);
 $('clear').onclick = () => store({ url: '' });
 $('custom').addEventListener('submit', e => {
   e.preventDefault();

@@ -23,6 +23,7 @@ import socket
 import struct
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -460,7 +461,7 @@ def registry(base):
 
 
 def allowed(url, client):
-    """Only stations stored on a speaker are served, so this is no open relay."""
+    """Only stations stored on a speaker (and, in relay(), recent search results) are served, so this is no open relay."""
     if lan_prefix(client) and not any(sp["host"] == client for sp in speakers.values()):
         probe(client)
     if not speakers:
@@ -616,19 +617,77 @@ def count_click(uuid):
     threading.Thread(target=send, daemon=True).start()
 
 
+def fold(text):
+    """Lower case without accents, and ae/oe/ue like a/o/u, so that "oe3" finds "Ö3"."""
+    text = unicodedata.normalize("NFKD", text.lower().replace("ß", "ss"))
+    return re.sub(r"([aou])e", r"\1", "".join(c for c in text if not unicodedata.combining(c)))
+
+
+GENERIC = {"radio", "fm", "the"}  # too common to fetch candidates by
+QUALITY = re.compile(r"\(.*?\)|\b(hq|hd|hls|aac\+?|mp3|ogg|flac|\d+\s*k(bps|bit/s|b)?)\b")
+found_before = {}
+previews = {}  # stream URLs the search handed out, by time: the page may listen to these through the relay for an hour
+
+
+def stations(**params):
+    """One station query, most clicked first; answers are kept for ten minutes because every typed letter asks again."""
+    path = "/json/stations/search?" + urllib.parse.urlencode(
+        dict(params, hidebroken="true", order="clickcount", reverse="true", limit=100))
+    kept = found_before.get(path)
+    if kept and time.time() - kept[0] < 600:
+        return kept[1]
+    if len(found_before) > 300:
+        found_before.clear()
+    found = radio_browser(path)
+    found_before[path] = (time.time(), found)
+    return found
+
+
 def search_stations(query, country):
-    params = {"hidebroken": "true", "order": "clickcount", "reverse": "true", "limit": 60}
-    if query:
-        params["name"] = query
-    elif country:
-        params["countrycode"] = country
-    found = radio_browser("/json/stations/search?" + urllib.parse.urlencode(params))
-    return [{"name": s.get("name", "").strip(), "url": s.get("url_resolved") or s.get("url", ""),
-             "image": s.get("favicon", ""), "codec": s.get("codec", ""),
-             "bitrate": s.get("bitrate", 0), "country": s.get("countrycode", ""),
-             "tags": [t.strip() for t in s.get("tags", "").split(",") if t.strip()][:4],
-             "votes": s.get("votes", 0), "uuid": s.get("stationuuid", "")}
-            for s in found if s.get("hls") != 1]
+    words = re.findall(r"\w+", query.lower())
+    if not words:
+        found = stations(countrycode=country) if country else stations()
+        ranked = [(0, s) for s in found]
+    else:
+        # the service only finds a phrase as typed, in the name; so candidates are fetched by one word,
+        # in names and tags, and the other words are matched here in any order
+        word = max([w for w in words if w not in GENERIC] or words, key=len)
+        asks = [{"name": word}, {"tag": word}]
+        if fold(word) != word:
+            asks.append({"name": fold(word)})
+        if country:
+            asks += [dict(a, countrycode=country) for a in asks]
+        with ThreadPoolExecutor(len(asks)) as pool:
+            found = [s for part in pool.map(lambda a: stations(**a), asks) for s in part]
+        wanted = [fold(w) for w in words]
+        ranked = []
+        for s in found:
+            name = QUALITY.sub("", fold(s.get("name", "")))  # the 3 of "swr 3" is not the one in "mp3"
+            name += " " + re.sub(r"\W+", "", name)  # "krone hit" finds "Kronehit" and the other way round
+            if all(w in name + " " + fold(s.get("tags", "")) for w in wanted):
+                ranked.append((not all(w in name for w in wanted), s))
+    ranked.sort(key=lambda r: (bool(query and country) and r[1].get("countrycode") != country, r[0],
+                               -r[1].get("clickcount", 0)))
+    # a station is listed once per stream it offers: the most clicked one stands for all of them
+    out = {}
+    for _, s in ranked:
+        if s.get("hls") == 1:
+            continue
+        key = (re.sub(r"\W+", "", QUALITY.sub("", fold(s.get("name", "")))), s.get("countrycode", ""))
+        if key in out:
+            out[key]["image"] = out[key]["image"] or s.get("favicon", "")
+            continue
+        out[key] = {"name": s.get("name", "").strip(), "url": s.get("url_resolved") or s.get("url", ""),
+                    "image": s.get("favicon", ""), "codec": s.get("codec", ""),
+                    "bitrate": s.get("bitrate", 0), "country": s.get("countrycode", ""),
+                    "tags": [t.strip() for t in s.get("tags", "").split(",") if t.strip()][:8],
+                    "votes": s.get("votes", 0), "uuid": s.get("stationuuid", "")}
+    result = list(out.values())[:60]
+    if len(previews) > 5000:
+        for url in [u for u, at in previews.items() if time.time() - at > 3600]:
+            del previews[url]
+    previews.update((s["url"], time.time()) for s in result)
+    return result
 
 
 # ---------- web interface ----------
@@ -704,7 +763,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = urllib.parse.urlsplit(self.path).path.split("/")[2]
             url = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode()
-            if not allowed(url, self.client()):
+            if time.time() - previews.get(url, 0) > 3600 and not allowed(url, self.client()):
                 raise LookupError("stream is not one of the presets")
             up, ctype = open_stream(url)
             log("relay", self.command, url, "for", self.client(), ctype)

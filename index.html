@@ -47,6 +47,9 @@
   .preset:nth-child(-n+3) .num { top: 28px; }
   .preset:nth-child(n+4) .label { padding-bottom: 26px; }
   .label.empty { color: #888; }
+  .presets.loading .preset { pointer-events: none; animation: pulse 1s ease-in-out infinite alternate; }
+  .presets.loading .label { visibility: hidden; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: .45; } }
   .preset.broken img { filter: grayscale(1) brightness(.4); }
   .preset.broken .art::after { content: "Offline"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
                                background: #dc2626; color: #fff; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
@@ -237,7 +240,7 @@ function render(state) {
       item.innerHTML = CHECK;
       item.append(sp.name);
       item.title = sp.type;
-      item.onclick = () => { localStorage.speaker = speaker = sp.id; health = {}; load(); };
+      item.onclick = () => { localStorage.speaker = speaker = sp.id; health = {}; $('presets').classList.add('loading'); load(); };
       return item;
     }), el('hr')]));
     if (!speakers.length) {
@@ -247,6 +250,8 @@ function render(state) {
     }
   }
   $('presets').hidden = !presets.length;
+  $('presets').classList.toggle('loading', !!state.loading);
+  if (state.loading) $('status').textContent = 'Looking for your speaker…';
   if (state.setup === false) {
     const go = el('button', 'plain', 'Connect speaker');
     go.onclick = setup;
@@ -504,9 +509,20 @@ $('installNo').onclick = () => { localStorage.installDismissed = 1; $('install')
 offerInstall();
 
 function load(scan) {
-  return call('/api/state' + (scan ? '?scan=1' : who())).then(render).then(check)
-    .catch(err => { $('status').className = 'error'; $('status').textContent = err.message; });
+  return call('/api/state' + (scan ? '?scan=1' : who()))
+    .then(state => {
+      // remembered so the next visit shows the keys at once, before the speaker has answered
+      try { localStorage.state = JSON.stringify({ ...state, setup: undefined }); } catch {}
+      render({ loading: false, ...state });
+    })
+    .then(check)
+    .catch(err => { $('presets').classList.remove('loading'); $('status').className = 'error'; $('status').textContent = err.message; });
 }
+// first paint without waiting: the keys as they were last time, else six empty keys
+let remembered = null;
+try { remembered = JSON.parse(localStorage.state); } catch {}
+if (remembered && remembered.presets && remembered.presets.length && (!speaker || remembered.id === speaker)) render(remembered);
+else render({ loading: true, presets: [1, 2, 3, 4, 5, 6].map(id => ({ id, name: '', url: '', image: '' })) });
 load();
 </script>
 </body>

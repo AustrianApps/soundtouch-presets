@@ -4,7 +4,7 @@
 #   feat:                     -> minor  (1.0.0 -> 1.1.0)
 #   type!: / BREAKING CHANGE  -> major  (1.0.0 -> 2.0.0)
 # The page's texts are translated locally right before a release (see ci/translate.py); the release stops
-# if a text is left to translate. Then it raises the version in the Home Assistant, TrueNAS and Snap files and in src/version.txt (shown in the page's menu), tags X.Y.Z,
+# if a text is left to translate. Then it raises the version in the Home Assistant, TrueNAS and Snap files, in src/version.txt (shown in the page's menu) and in the README's example tag, tags X.Y.Z,
 # publishes the image as :X.Y.Z, :X.Y, :X and :latest, builds the Synology package, the Debian package and the Snap,
 # creates a GitHub release with the changelog, puts the Debian package into the apt repository on GitHub Pages
 # (branch gh-pages) and publishes the Snap to the Snap Store. Afterwards the Test workflow installs both from there.
@@ -57,6 +57,7 @@ jobs:
           sed -i "s/^    tag:.*/    tag: \"$VERSION\"/" packaging/truenas/ix_values.yaml
           sed -i "s/^version:.*/version: \"$VERSION\"/" snap/snapcraft.yaml
           echo "$VERSION" > src/version.txt
+          sed -i -E 's/`:[0-9]+\.[0-9]+\.[0-9]+`/`:'"$VERSION"'`/; s/`:[0-9]+` for the newest [0-9]+\.x/`:'"$VERSION_MAJOR"'` for the newest '"$VERSION_MAJOR"'.x/' README.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git diff --quiet || git commit -am "chore: release $VERSION [skip ci]"

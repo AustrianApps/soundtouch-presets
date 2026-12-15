@@ -1,4 +1,5 @@
 __pycache__/
 .claude/
 .DS_Store
-speaker-backup/private/
+speaker-backup/
+qr-bose.*

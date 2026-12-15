@@ -57,9 +57,9 @@
   #install .plain { padding: 6px 12px; }
 
   /* station picker */
-  dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0;
-           background: Canvas; color: CanvasText; }
-  dialog[open] { display: flex; flex-direction: column; }
+  #picker { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0;
+            background: Canvas; color: CanvasText; }
+  #picker[open] { display: flex; flex-direction: column; }
   .bar { display: flex; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); }
   .bar h2 { font-size: 1.1rem; margin: 0; white-space: nowrap; }
   .bar input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid var(--line);
@@ -84,6 +84,37 @@
                   border-radius: 8px; background: transparent; color: inherit; }
   .custom span { font-size: .85rem; color: var(--muted); }
   .danger:hover { border-color: #dc2626; color: #dc2626; }
+
+  /* menu */
+  #menuButton { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
+                width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; padding: 8px; }
+  #menuButton:hover, #menuButton[aria-expanded="true"] { background: #8883; }
+  #menuButton svg, #menu svg { display: block; width: 24px; height: 24px; fill: currentColor; }
+  #menu { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 44px); right: max(8px, env(safe-area-inset-right));
+          min-width: 170px; padding: 6px 0; border-radius: 8px; background: Canvas; border: 1px solid var(--line); box-shadow: 0 4px 16px #0004; }
+  #menu button { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; background: transparent; text-align: left; }
+  #menu button:hover, #menu button:focus-visible { background: #8883; outline: 0; }
+  #qr { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
+        background: Canvas; color: CanvasText; box-shadow: 0 8px 32px #0006; }
+  #qr::backdrop { background: #0008; }
+  #qr h2 { font-size: 1.1rem; margin: 0 0 14px; }
+  #qr svg { display: block; width: 100%; height: auto; border-radius: 8px; }
+  #qr p { margin: 12px 0 16px; font-size: .9rem; overflow-wrap: anywhere; }
+  #qr .plain { margin: 0 4px; }
+
+  /* printed page: the code inside a cut line, with room around it so it still scans */
+  #sheet { display: none; }
+  @media print {
+    html, body { height: auto; overflow: visible; }
+    body { display: block; padding: 0; background: #fff; color: #000; }
+    body > *, dialog { display: none !important; }
+    body > #sheet { display: block !important; padding: 15mm; font-size: 11pt; }
+    #cut { position: relative; width: 36mm; height: 36mm; padding: 2mm; border: .4mm dotted #000; }
+    #sheetCode svg { display: block; width: 100%; height: 100%; }
+    #scissors { position: absolute; top: -3.2mm; left: 5mm; width: 6mm; height: 6mm; background: #fff; }
+    #sheet p { max-width: 120mm; margin: 6mm 0 0; }
+    #sheet small { color: #555; }
+  }
 </style>
 </head>
 <body>
@@ -91,6 +122,34 @@
   <div class="presets" id="presets"></div>
   <p id="status"></p>
 </main>
+
+<button id="menuButton" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+</button>
+<div id="menu" role="menu" hidden>
+  <button role="menuitem" id="menuQr">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zM3 21h8v-8H3v8zm2-6h4v4H5v-4zM13 3v8h8V3h-8zm6 6h-4V5h4v4zM19 19h2v2h-2zM13 13h2v2h-2zM15 15h2v2h-2zM13 17h2v2h-2zM15 19h2v2h-2zM17 17h2v2h-2zM17 13h2v2h-2zM19 15h2v2h-2z"/></svg>
+    QR Code
+  </button>
+</div>
+
+<dialog id="qr" aria-labelledby="qrTitle">
+  <h2 id="qrTitle">Scan to open this page</h2>
+  <div id="qrCode"></div>
+  <p id="qrUrl"></p>
+  <button class="plain" id="qrPrint">Print</button>
+  <button class="plain" id="qrClose">Close</button>
+</dialog>
+
+<section id="sheet">
+  <div id="cut">
+    <svg id="scissors" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.64 7.64c.23-.5.36-1.05.36-1.64 0-2.21-1.79-4-4-4S2 3.79 2 6s1.79 4 4 4c.59 0 1.14-.13 1.64-.36L10 12l-2.36 2.36C7.14 14.13 6.59 14 6 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4c0-.59-.13-1.14-.36-1.64L12 14l7 7h3v-1L9.64 7.64zM6 8c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm0 12c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm6-7.5c-.28 0-.5-.22-.5-.5s.22-.5.5-.5.5.22.5.5-.22.5-.5.5zM19 3l-6 6 2 2 7-7V3h-3z"/></svg>
+    <div id="sheetCode"></div>
+  </div>
+  <p>Cut along the dotted line and stick this QR code on your speaker, so everyone at home can easily change the presets.
+    Keep the white border around the code, it does not scan without it.</p>
+  <p><small id="sheetUrl"></small></p>
+</section>
 
 <div id="install" hidden>
   <span id="installText"></span>
@@ -265,6 +324,125 @@ $('custom').addEventListener('submit', e => {
   const name = $('cName').value;
   store({ name, url, image: url === editing.url || name.trim() === editing.name ? editing.image : '' });
 });
+
+// QR code (byte mode, error correction L, versions 1-5) as rows of 0/1
+function qrMatrix(text) {
+  const bytes = [...new TextEncoder().encode(text)];
+  const DATA = [19, 34, 55, 80, 108], EC = [7, 10, 15, 20, 26];
+  const v = DATA.findIndex(n => bytes.length <= n - 2) + 1;
+  if (!v) throw new Error('Address too long for a QR code');
+  const size = 17 + 4 * v, total = DATA[v - 1], ecLen = EC[v - 1];
+
+  const bits = [];
+  const push = (value, n) => { for (let i = n - 1; i >= 0; i--) bits.push(value >> i & 1); };
+  push(4, 4); push(bytes.length, 8); bytes.forEach(b => push(b, 8));
+  push(0, Math.min(4, total * 8 - bits.length));
+  while (bits.length % 8) bits.push(0);
+  for (let pad = 0xec; bits.length < total * 8; pad ^= 0xfd) push(pad, 8);
+  const data = [];
+  for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+
+  // Reed-Solomon error correction over GF(256)
+  const mul = (a, b) => { let r = 0; for (; b; b >>= 1, a = a << 1 ^ (a & 0x80 ? 0x11d : 0)) if (b & 1) r ^= a; return r; };
+  const gen = Array(ecLen).fill(0);
+  gen[ecLen - 1] = 1;
+  for (let i = 0, root = 1; i < ecLen; i++, root = mul(root, 2))
+    for (let j = 0; j < ecLen; j++) gen[j] = mul(gen[j], root) ^ (gen[j + 1] || 0);
+  const ec = Array(ecLen).fill(0);
+  for (const b of data) {
+    const factor = b ^ ec.shift();
+    ec.push(0);
+    gen.forEach((g, i) => { ec[i] ^= mul(g, factor); });
+  }
+  const stream = [];
+  [...data, ...ec].forEach(b => { for (let i = 7; i >= 0; i--) stream.push(b >> i & 1); });
+
+  // fixed patterns
+  const m = Array.from({ length: size }, () => Array(size).fill(0));
+  const fixed = Array.from({ length: size }, () => Array(size).fill(false));
+  const set = (x, y, on) => { if (x >= 0 && y >= 0 && x < size && y < size) { m[y][x] = on ? 1 : 0; fixed[y][x] = true; } };
+  for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]])
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const d = Math.max(Math.abs(dx), Math.abs(dy));
+      set(cx + dx, cy + dy, d !== 2 && d !== 4);
+    }
+  if (v > 1) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++)
+    set(size - 7 + dx, size - 7 + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  const format = mask => {
+    const d = 8 | mask;  // level L
+    let rem = d;
+    for (let i = 0; i < 10; i++) rem = rem << 1 ^ (rem >> 9) * 0x537;
+    const f = (d << 10 | rem) ^ 0x5412, bit = i => f >> i & 1;
+    for (let i = 0; i <= 5; i++) set(8, i, bit(i));
+    set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+    for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+    for (let i = 0; i < 8; i++) set(size - 1 - i, 8, bit(i));
+    for (let i = 8; i < 15; i++) set(8, size - 15 + i, bit(i));
+    set(8, size - 8, 1);
+  };
+  format(0);
+
+  // data modules, zigzag from the bottom right
+  let n = 0;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) {
+      const x = right - j, y = (right + 1) & 2 ? vert : size - 1 - vert;
+      if (!fixed[y][x]) m[y][x] = stream[n++] || 0;
+    }
+  }
+
+  // pick the mask with the calmest pattern
+  const MASKS = [(x, y) => (x + y) % 2, (x, y) => y % 2, (x, y) => x % 3, (x, y) => (x + y) % 3,
+    (x, y) => ((x / 3 | 0) + (y / 2 | 0)) % 2, (x, y) => x * y % 2 + x * y % 3,
+    (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2];
+  const apply = mask => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++)
+    if (!fixed[y][x] && !MASKS[mask](x, y)) m[y][x] ^= 1; };
+  const penalty = () => {
+    let p = 0, dark = 0;
+    for (let a = 0; a < size; a++) for (const line of [m[a], m.map(row => row[a])]) {
+      for (let i = 0, run = 1; i < size; i++, run++) {
+        if (i && line[i] !== line[i - 1]) run = 1;
+        if (run === 5) p += 3; else if (run > 5) p++;
+      }
+      const s = line.join('');
+      for (const pat of ['10111010000', '00001011101']) for (let at = s.indexOf(pat); at >= 0; at = s.indexOf(pat, at + 1)) p += 40;
+    }
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      dark += m[y][x];
+      if (x && y && m[y][x] === m[y][x - 1] && m[y][x] === m[y - 1][x] && m[y][x] === m[y - 1][x - 1]) p += 3;
+    }
+    return p + 10 * Math.floor(Math.abs(dark * 20 / (size * size) - 10));
+  };
+  let best = 0, least = Infinity;
+  for (let mask = 0; mask < 8; mask++) {
+    apply(mask); format(mask);
+    const p = penalty();
+    if (p < least) { least = p; best = mask; }
+    apply(mask);
+  }
+  apply(best); format(best);
+  return m;
+}
+
+function showQr(url) {
+  const m = qrMatrix(url), n = m.length + 8;  // 4 modules of quiet zone on each side
+  const path = m.map((row, y) => row.map((on, x) => on ? `M${x + 4},${y + 4}h1v1h-1z` : '').join('')).join('');
+  $('qrCode').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="QR code">` +
+    `<rect width="${n}" height="${n}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+  $('sheetCode').innerHTML = $('qrCode').innerHTML;
+  $('qrUrl').textContent = $('sheetUrl').textContent = url;
+  $('qr').showModal();
+}
+const toggleMenu = open => { $('menu').hidden = !open; $('menuButton').ariaExpanded = open; };
+$('menuButton').onclick = e => { e.stopPropagation(); toggleMenu($('menu').hidden); };
+addEventListener('click', () => toggleMenu(false));
+addEventListener('keydown', e => { if (e.key === 'Escape') toggleMenu(false); });
+$('menuQr').onclick = () => showQr(location.origin);
+$('qrClose').onclick = () => $('qr').close();
+$('qrPrint').onclick = () => print();
+$('qr').onclick = e => { if (e.target === $('qr')) $('qr').close(); };
 
 // add to home screen: native prompt where the browser offers one, otherwise a hint on phones
 let installEvent = null;

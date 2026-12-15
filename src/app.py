@@ -215,6 +215,30 @@ def save_preset(host, i, wanted):
     count_click(str(wanted.get("uuid", "")))
 
 
+def sync_preset(source, i, wanted):
+    """Store one preset on every other known speaker too. Returns the names of speakers that failed."""
+    failed = []
+    for sp in list(speakers.values()):
+        if sp["host"] == source:
+            continue
+        try:
+            save_preset(sp["host"], i, {k: v for k, v in wanted.items() if k != "uuid"})
+        except Exception as e:
+            log("sync to", sp["name"], "failed:", e)
+            failed.append(sp["name"])
+    return failed
+
+
+def sync_all(source):
+    """Make all six presets of every other speaker the same as on this one."""
+    presets = {p["id"]: p for p in get_presets(source)}
+    failed = set()
+    for i in range(1, 7):
+        if not presets[i]["other"]:  # something that is not a radio station cannot be copied, so it is left alone
+            failed.update(sync_preset(source, i, presets[i]))
+    return sorted(failed)
+
+
 def migrate_presets(host):
     """Rewrite presets in the old placeholder format so the speaker can play them itself."""
     for p in get_presets(host):
@@ -662,7 +686,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.bose():
             return
         path = self.path.split("?")[0]
-        if path != "/api/setup" and not path.startswith("/api/preset/"):
+        if path not in ("/api/setup", "/api/sync") and not path.startswith("/api/preset/"):
             return self.reply(404, {"error": "not found"})
         try:
             sp = self.speaker()
@@ -675,8 +699,12 @@ class Handler(BaseHTTPRequestHandler):
                                      "http://192.168.1.10:8423 (this machine's IP address and port), "
                                      "and press the button again.")
                 return self.reply(200, {"rebooting": set_up(sp["host"], base)})
-            save_preset(sp["host"], int(path.rsplit("/", 1)[1]), json.loads(body))
-            self.reply(200, self.state())
+            if path == "/api/sync":
+                return self.reply(200, dict(self.state(), syncFailed=sync_all(sp["host"])))
+            i, wanted = int(path.rsplit("/", 1)[1]), json.loads(body)
+            save_preset(sp["host"], i, wanted)
+            failed = sync_preset(sp["host"], i, wanted) if "sync" in self.query() else []
+            self.reply(200, dict(self.state(), syncFailed=failed))
         except ValueError as e:
             self.reply(400, {"error": str(e)})
         except Exception as e:

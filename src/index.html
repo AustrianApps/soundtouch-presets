@@ -101,13 +101,13 @@
   #menu [aria-checked="true"] .check { visibility: visible; }
   #menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
   #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: #8883; outline: 0; }
-  #qr { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
+  #qr, #sync { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
         background: Canvas; color: CanvasText; box-shadow: 0 8px 32px #0006; }
-  #qr::backdrop { background: #0008; }
-  #qr h2 { font-size: 1.1rem; margin: 0 0 14px; }
+  #qr::backdrop, #sync::backdrop { background: #0008; }
+  #qr h2, #sync h2 { font-size: 1.1rem; margin: 0 0 14px; }
   #qr svg { display: block; width: 100%; height: auto; border-radius: 8px; }
-  #qr p { margin: 12px 0 16px; font-size: .9rem; overflow-wrap: anywhere; }
-  #qr .plain { margin: 0 4px; }
+  #qr p, #sync p { margin: 12px 0 16px; font-size: .9rem; overflow-wrap: anywhere; }
+  #qr .plain, #sync .plain { margin: 0 4px; }
 
   /* printed page: the code inside a cut line, with room around it so it still scans */
   #sheet { display: none; }
@@ -153,6 +153,13 @@
   <button class="plain" id="qrClose">Close</button>
 </dialog>
 
+<dialog id="sync" aria-labelledby="syncTitle">
+  <h2 id="syncTitle">Sync presets</h2>
+  <p id="syncText"></p>
+  <button class="plain" id="syncNow">Copy now</button>
+  <button class="plain" id="syncLater">Not now</button>
+</dialog>
+
 <section id="sheet">
   <div id="cut">
     <svg id="scissors" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.64 7.64c.23-.5.36-1.05.36-1.64 0-2.21-1.79-4-4-4S2 3.79 2 6s1.79 4 4 4c.59 0 1.14-.13 1.64-.36L10 12l-2.36 2.36C7.14 14.13 6.59 14 6 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4c0-.59-.13-1.14-.36-1.64L12 14l7 7h3v-1L9.64 7.64zM6 8c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm0 12c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm6-7.5c-.28 0-.5-.22-.5-.5s.22-.5.5-.5.5.22.5.5-.22.5-.5.5zM19 3l-6 6 2 2 7-7V3h-3z"/></svg>
@@ -194,7 +201,7 @@
 const $ = id => document.getElementById(id);
 let country = (navigator.languages || [navigator.language]).map(l => (l.split('-')[1] || '').toUpperCase())
   .find(r => r.length === 2) || '';
-let presets = [], editing = null, timer, seq = 0, health = {}, speakers = [], speaker = localStorage.speaker || '';
+let presets = [], editing = null, timer, seq = 0, health = {}, speakers = [], speaker = localStorage.speaker || '', sync = localStorage.sync === '1';
 const CHECK = '<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
 const who = () => speaker ? `?speaker=${encodeURIComponent(speaker)}` : '';
 
@@ -242,7 +249,7 @@ function render(state) {
       item.title = sp.type;
       item.onclick = () => { localStorage.speaker = speaker = sp.id; health = {}; $('presets').classList.add('loading'); load(); };
       return item;
-    }), el('hr')]));
+    }), syncItem(), el('hr')]));
     if (!speakers.length) {
       const again = el('button', 'plain', 'Search again');
       again.onclick = () => { $('status').textContent = 'Searching…'; load(true); };
@@ -256,6 +263,10 @@ function render(state) {
     const go = el('button', 'plain', 'Connect speaker');
     go.onclick = setup;
     $('status').append('The speaker does not look up its stations here yet. ', go);
+  }
+  if (state.syncFailed && state.syncFailed.length) {
+    $('status').className = 'error';
+    $('status').textContent = 'Not stored on: ' + state.syncFailed.join(', ') + '. Is it switched on?';
   }
   $('presets').replaceChildren(...presets.map(p => {
     const tile = el('button', 'preset');
@@ -348,7 +359,8 @@ async function store(preset) {
   hint.className = '';
   hint.textContent = 'Saving…';
   try {
-    render(await call(`/api/preset/${editing.id}${who()}`, { method: 'POST', body: JSON.stringify(preset) }));
+    const state = await call(`/api/preset/${editing.id}${who()}${syncing() ? (who() ? '&' : '?') + 'sync=1' : ''}`, { method: 'POST', body: JSON.stringify(preset) });
+    render(state);
     $('picker').close();
     check();
   } catch (err) { hint.className = 'error'; hint.textContent = err.message; }
@@ -466,6 +478,38 @@ function qrMatrix(text) {
   return m;
 }
 
+// all or nothing: with the box ticked, every change is stored on all speakers
+const syncing = () => sync && speakers.length > 1;
+function syncItem() {
+  const item = el('button');
+  item.setAttribute('role', 'menuitemcheckbox');
+  item.ariaChecked = sync;
+  item.innerHTML = CHECK;
+  item.append('Sync presets');
+  item.title = 'Store every change on all speakers';
+  item.onclick = () => {
+    localStorage.sync = (sync = !sync) ? '1' : '';
+    item.ariaChecked = sync;
+    if (!sync) return;
+    const others = speakers.length - 1, name = (speakers.find(sp => sp.id === speaker) || {}).name || 'this speaker';
+    $('syncText').textContent = `From now on every change is stored on all ${speakers.length} speakers. ` +
+      `Copy the six presets of ${name} to the other ${others === 1 ? 'speaker' : others + ' speakers'} now? Their presets are replaced.`;
+    $('sync').showModal();
+  };
+  return item;
+}
+$('syncLater').onclick = () => $('sync').close();
+$('syncNow').onclick = async () => {
+  $('sync').close();
+  $('status').className = '';
+  $('status').textContent = 'Copying presets…';
+  try {
+    const state = await call('/api/sync' + who(), { method: 'POST' });
+    render(state);
+    if (!state.syncFailed.length) $('status').textContent = 'Presets copied.';
+  } catch (err) { $('status').className = 'error'; $('status').textContent = err.message; }
+};
+
 function showQr(url) {
   const m = qrMatrix(url), n = m.length + 8;  // 4 modules of quiet zone on each side
   const path = m.map((row, y) => row.map((on, x) => on ? `M${x + 4},${y + 4}h1v1h-1z` : '').join('')).join('');
@@ -513,7 +557,7 @@ function load(scan) {
     .then(state => {
       // remembered so the next visit shows the keys at once, before the speaker has answered
       try { localStorage.state = JSON.stringify({ ...state, setup: undefined }); } catch {}
-      render({ loading: false, ...state });
+      render({ loading: false, syncFailed: [], ...state });
     })
     .then(check)
     .catch(err => { $('presets').classList.remove('loading'); $('status').className = 'error'; $('status').textContent = err.message; });

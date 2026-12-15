@@ -1,6 +1,6 @@
 name: SoundTouch presets
 # set by the release workflow; Home Assistant pulls the image with this tag
-version: "1.2.0"
+version: "1.3.0"
 slug: soundtouch_presets
 description: Make the preset buttons of Bose SoundTouch speakers play internet radio again
 url: https://github.com/AustrianApps/soundtouch-presets

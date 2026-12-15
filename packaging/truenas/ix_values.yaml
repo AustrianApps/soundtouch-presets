@@ -1,7 +1,7 @@
 images:
   image:
     repository: ghcr.io/austrianapps/soundtouch-presets
-    tag: "1.2.0"
+    tag: "1.3.0"
 
 consts:
   soundtouch_presets_container_name: soundtouch-presets

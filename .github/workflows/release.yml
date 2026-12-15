@@ -7,7 +7,7 @@
 # if a text is left to translate. Then it raises the version in the Home Assistant, TrueNAS and Snap files, tags X.Y.Z,
 # publishes the image as :X.Y.Z, :X.Y, :X and :latest, builds the Synology package, the Debian package and the Snap,
 # creates a GitHub release with the changelog, puts the Debian package into the apt repository on GitHub Pages
-# (branch gh-pages) and publishes the Snap to the Snap Store.
+# (branch gh-pages) and publishes the Snap to the Snap Store. Afterwards the Test workflow installs both from there.
 # Secrets of the environment "ci": SNAPCRAFT is the Snap Store login (made with "snapcraft export-login"),
 # APT_SIGNING_KEY the armored private GPG key that signs the apt repository. Without APT_SIGNING_KEY the apt
 # repository is left as it is.
@@ -33,15 +33,19 @@ jobs:
       contents: write
       packages: write
     environment: ci
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Version and changelog
+        id: version
         run: |
           sh ci/version.sh
           cat version.env >> "$GITHUB_ENV"
+          cat version.env >> "$GITHUB_OUTPUT"
 
       - name: Translations are up to date
         run: python3 ci/translate.py --check
@@ -115,3 +119,12 @@ jobs:
         with:
           snap: ${{ steps.snap.outputs.snap }}
           release: stable
+
+  test:
+    needs: release
+    if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+    with:
+      version: ${{ needs.release.outputs.version }}

@@ -1,0 +1,34 @@
+# Installs the released packages the way users do and checks that the service runs: the Snap from the Snap Store on
+# the newest Ubuntu, the Debian package from the apt repository on the newest Debian. Runs after every release
+# (called by the Release workflow) and by hand (Actions > Test > Run workflow).
+name: Test
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version that must get installed. Empty takes whatever is published
+        type: string
+        default: ""
+
+jobs:
+  debian:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh ci/test-deb.sh --published "${{ inputs.version }}" debian:latest
+
+  ubuntu:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh ci/test-snap.sh --published "${{ inputs.version }}"

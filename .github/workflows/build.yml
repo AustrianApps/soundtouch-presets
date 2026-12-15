@@ -1,4 +1,5 @@
-# Every push to main publishes the image as :edge and checks the install packages. :latest follows releases.
+# Every push to main publishes the image as :edge, checks the install packages and installs the Debian package and
+# the Snap built from it. :latest follows releases.
 name: Build
 
 on:
@@ -34,3 +35,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh ci/check-packages.sh
+
+  # the Debian package and the Snap, built from this commit, install and run as a service
+  install:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh ci/test-deb.sh
+      - id: snap
+        uses: snapcore/action-build@v1
+      - run: sh ci/test-snap.sh "${{ steps.snap.outputs.snap }}"

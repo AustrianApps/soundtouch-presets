@@ -25,6 +25,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # the page's menu then shows e.g. 1.4.0+7459aba
+      - run: echo "$(cat src/version.txt)+${GITHUB_SHA::7}" > src/version.txt
       - run: docker buildx build --platform "$PLATFORMS" --push -t "$IMAGE:edge" .
 
   # install packages for other platforms: files are well-formed, the Synology package builds

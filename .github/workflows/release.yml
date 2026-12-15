@@ -7,8 +7,7 @@
 # if a text is left to translate. Then it raises the version in the Home Assistant, TrueNAS and Snap files, tags X.Y.Z,
 # publishes the image as :X.Y.Z, :X.Y, :X and :latest, builds the Synology package and the Snap,
 # creates a GitHub release with the changelog and publishes the Snap to the Snap Store.
-# The Snap Store step needs the secret SNAPCRAFT_STORE_CREDENTIALS (from "snapcraft export-login") and is
-# skipped without it.
+# The Snap Store login is the secret SNAPCRAFT of the environment "ci" (made with "snapcraft export-login").
 name: Release
 
 on:
@@ -30,8 +29,7 @@ jobs:
     permissions:
       contents: write
       packages: write
-    env:
-      SNAP_STORE_LOGIN: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+    environment: ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,10 +82,10 @@ jobs:
           gh release create "$VERSION" dist/*.spk "${{ steps.snap.outputs.snap }}" --title "$VERSION" --notes-file CHANGES.md
 
       - name: Snap Store
-        if: ${{ !inputs.dry_run && env.SNAP_STORE_LOGIN == 'true' }}
+        if: ${{ !inputs.dry_run }}
         uses: snapcore/action-publish@v1
         env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT }}
         with:
           snap: ${{ steps.snap.outputs.snap }}
           release: stable

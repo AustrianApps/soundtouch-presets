@@ -28,7 +28,8 @@ It does one thing: **the physical preset buttons work again, as simply and as re
 - Any stream URL can be entered by hand
 - https-only stations work too: the service relays them, because the speaker itself can only fetch plain http
 - Presets that have gone offline are marked on the page
-- Speakers are found automatically; several speakers can be managed from one page
+- Speakers on your network are found automatically
+- **Several speakers:** one page manages them all. Switch between them in the menu (top right); each speaker keeps its own six presets
 - Can be added to a phone's home screen
 - Menu (top right) → **QR Code**: shows a code that opens the page, with a **Print** button for a cut-out sticker to put on the speaker, so everyone at home can change the presets
 
@@ -56,7 +57,7 @@ Then, on any platform:
 2. Press **Connect speaker**. The speaker restarts once, which takes about a minute.
 3. Tap a preset, pick a station, and press the matching button on the speaker.
 
-With several speakers, switch between them in the menu (top right) and connect each one once. The Synology package, the Unraid listing and the Home Assistant app are new and not yet confirmed on real devices.
+With several speakers, switch between them in the menu (top right) and connect each one once. This has so far been tried with a single speaker only, so [reports](#help-wanted-other-speakers) from homes with two or more are welcome. The Synology package, the Unraid listing and the Home Assistant app are new and not yet confirmed on real devices.
 
 ### Docker manually
 

@@ -10,14 +10,15 @@ services:
       SPEAKER_HOST: <speaker-ip>
       # Address under which the speaker reaches this container: plain http (the
       # speaker cannot use https), the IP of the machine running Docker and the
-      # host port from "ports" below, e.g. PUBLIC_URL: http://192.168.1.10:8080
-      PUBLIC_URL: http://<docker-host-ip>:8080
+      # host port from "ports" below, e.g. PUBLIC_URL: http://192.168.1.10:8081
+      PUBLIC_URL: http://<docker-host-ip>:8081
       # Optional: the station picker starts with the most popular stations of
-      # this country (two-letter code, e.g. AT, DE, US, GB)
+      # this country (two-letter code, e.g. AT, DE, US, GB). If you leave this
+      # line out, the country of the browser's language setting is used.
       COUNTRY: AT
     ports:
-      # host port : container port. If 8080 is taken on your machine, change only
-      # the first number (and use the same number in PUBLIC_URL above), e.g.
-      # "9000:8080". The second number is the port inside the container and must
-      # stay 8080.
-      - "8080:8080"
+      # host port : container port. The first number (8081) is the port on your
+      # machine; if it is taken, change only that one and use the same number in
+      # PUBLIC_URL above, e.g. "9000:8080". The second number is the port inside
+      # the container and must stay 8080.
+      - "8081:8080"

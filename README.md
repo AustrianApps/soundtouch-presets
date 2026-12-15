@@ -50,14 +50,14 @@ Tested with a SoundTouch Portable on firmware 27.0.6. Other SoundTouch models us
        restart: unless-stopped
        environment:
          SPEAKER_HOST: 192.168.1.50             # your speaker's IP
-         PUBLIC_URL: http://192.168.1.10:8080   # the Docker machine's IP + host port, plain http
+         PUBLIC_URL: http://192.168.1.10:8081   # the Docker machine's IP + host port, plain http
          COUNTRY: AT                            # optional, two-letter country code
        ports:
-         - "8080:8080"                          # change only the first number if 8080 is taken
+         - "8081:8080"                          # host:container, change only the first number if 8081 is taken
    ```
 
 2. Start it (see the short guides below).
-3. Open `http://<docker machine's IP>:8080` in a browser and press **Connect speaker**. The speaker restarts once, which takes about a minute.
+3. Open `http://<docker machine's IP>:8081` in a browser and press **Connect speaker**. The speaker restarts once, which takes about a minute.
 4. Tap a preset, pick a station, and press the matching button on the speaker.
 
 Use a version tag such as `:1.0.0` (or `:1` for the newest 1.x) instead of `:latest` if you prefer to decide yourself when to update. Versions and their changes are listed under [Releases](https://gitlab.com/didldum/soundtouch-presets/-/releases).

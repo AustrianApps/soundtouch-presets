@@ -42,6 +42,11 @@ INSTANCE = os.urandom(8).hex()
 # Country whose most popular stations the picker shows first (ISO code, e.g. AT).
 COUNTRY = os.environ.get("COUNTRY", "").strip().upper()[:2]
 HERE = os.path.dirname(os.path.abspath(__file__))
+try:
+    with open(os.path.join(HERE, "version.txt"), encoding="utf-8") as f:  # written by the release workflow
+        VERSION = f.read().strip()
+except OSError:
+    VERSION = ""
 
 LANGUAGES = ("en", "de", "es", "fr")  # i18n/en.json is written by hand, the others are translated from it
 
@@ -74,7 +79,8 @@ def page():
         except (OSError, ValueError) as e:
             log("no texts for", lang, "-", e)
     with open(os.path.join(HERE, "index.html"), encoding="utf-8") as f:
-        return f.read().replace('"__I18N__"', json.dumps(texts, ensure_ascii=False).replace("</", "<\\/")).encode()
+        html = f.read().replace("__VERSION__", escape(VERSION))
+        return html.replace('"__I18N__"', json.dumps(texts, ensure_ascii=False).replace("</", "<\\/")).encode()
 
 
 # ---------- finding speakers ----------

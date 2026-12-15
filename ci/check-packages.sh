@@ -19,5 +19,5 @@ print("checked", len(files), "YAML files")
 PY
 for f in ci/*.sh packaging/synology/scripts/*; do sh -n "$f"; done
 sh ci/build-spk.sh 0.0.0
-tar -tf dist/SoundTouchPresets-0.0.0.spk
+tar -tf dist/soundtouch-presets-synology-0.0.0.spk
 rm -rf dist

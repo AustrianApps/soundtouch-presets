@@ -44,7 +44,7 @@ Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wa
 | Platform | How |
 | --- | --- |
 | **TrueNAS** (24.10+) | Apps → Discover Apps → ⋮ → **Install via YAML**, paste the [compose text](#docker-manually) |
-| **Synology** (DSM 7.2+) | Container Manager → Project → **Create**, paste the [compose text](#docker-manually). Or install the `.spk` from [Releases](https://github.com/AustrianApps/soundtouch-presets/releases) via Package Center → Manual Install |
+| **Synology** (DSM 7.2+) | Container Manager → Project → **Create**, paste the [compose text](#docker-manually). Or install the `soundtouch-presets-synology-….spk` from [Releases](https://github.com/AustrianApps/soundtouch-presets/releases) via Package Center → Manual Install |
 | **Home Assistant** | Settings → Apps → Install app → ⋮ → **Repositories**, add `https://github.com/AustrianApps/soundtouch-presets`, install **SoundTouch presets** |
 | **Unraid** | Docker → **Add Container**, repository `ghcr.io/austrianapps/soundtouch-presets:latest`, host port 8081 → container port 8080 ([template](packaging/unraid/soundtouch-presets.xml)) |
 | **Raspberry Pi / Linux** | `curl -fsSL https://get.docker.com \| sudo sh`, then [Docker manually](#docker-manually) |

@@ -7,100 +7,168 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="theme-color" content="#141416">
+<meta name="theme-color" content="#163B50">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="SoundTouch">
 <style>
-  :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --muted: #888; }
+  :root { color-scheme: dark; --bg: #163B50; --deep: #0F2D3F; --raised: #1D4860; --strip: #24566F; --line: #4F7F98; --soft: #2B5F79;
+          --accent: #F28C28; --on-accent: #10202B; --muted: #B4CAD6; --danger: #FF9A8A; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-  body { font: 16px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; height: 100dvh; display: grid; place-items: center; }
+  body { font: 16px/1.4 system-ui, sans-serif; background: var(--bg); color: #F2F7FA; margin: 0; padding: 16px; height: 100dvh; display: grid; place-items: center; }
   main { width: 100%; max-width: 430px; }
   #status { color: var(--muted); margin: 16px 0 0; font-size: .9rem; text-align: center; }
   #status:empty { display: none; }
   #status .plain { padding: 4px 12px; margin-top: 6px; }
-  #status.error { color: #dc2626; }
-  button { font: inherit; color: inherit; cursor: pointer; }
+  #status.error { color: var(--danger); }
+  button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
-  /* the speaker's dark 3x2 keypad; the bezel's sides are straight, top and bottom bow out slightly */
-  /* keys run right up to the bezel and are cut off by its shape */
-  main { filter: drop-shadow(0 3px 6px #0005); }
-  .presets { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
-             background: #141416; clip-path: url(#bezel); }
-  .presets::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-                    background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path d='M1.5,16 Q1.5,9 5,8.5 Q50,0.5 95,8.5 Q98.5,9 98.5,16 L98.5,84 Q98.5,91 95,91.5 Q50,99.5 5,91.5 Q1.5,91 1.5,84 Z' fill='none' stroke='%23e4e4e6' stroke-width='7' vector-effect='non-scaling-stroke' stroke-linejoin='round'/></svg>") center / 100% 100% no-repeat; }
-  .preset { position: relative; min-width: 0; aspect-ratio: 0.95; overflow: hidden; border-radius: 4px;
-            background: linear-gradient(#3b3c40, #26272a); box-shadow: inset 0 1px 0 #fff2; color: #eee;
-            border: 0; padding: 0; display: block; }
+  /* touch feedback: what is pressed gives way a little */
+  .preset, .round, .listen, .chips button, .actions button, .plain, #menuButton { transition: transform .12s ease-out, filter .12s ease-out, background-color .12s; }
+  .preset:active { transform: scale(.94); filter: brightness(1.15); }
+  .round:active, .listen:active, #menuButton:active { transform: scale(.88); background-color: var(--strip); }
+  .chips button:active, .actions button:active, .plain:active { transform: scale(.96); filter: brightness(1.12); }
+  button.what:active, #moreMenu button:active, #menu button:active, #menu a:active { background: #ffffff1f; }
+
+  #top { position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(20px, env(safe-area-inset-left)); right: 60px;
+         display: flex; flex-direction: column; }
+  #top h1 { margin: 0; font-size: 1.25rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #top span { font-size: .8rem; color: var(--muted); }
+  #tapHint { margin: 40px 0 0; font-size: .9rem; color: var(--muted); text-align: center; }
+  #editKey { display: block; margin: 28px auto 0; min-height: 44px; padding: 0 22px; border: 0; border-radius: 22px;
+             background: var(--strip); color: #CFE3EE; font-weight: 600; transition: transform .12s ease-out, filter .12s ease-out; }
+  #editKey:active { transform: scale(.96); filter: brightness(1.12); }
+  #editKey:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* the keypad sits in a speaker body: six keys in a lighter strip, a dotted grille below */
+  .speaker { padding: 20px 18px 22px; border-radius: 44px; background: var(--strip);
+             box-shadow: inset 0 1px 0 #fff2, 0 22px 28px -12px #0008; }
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px; border-radius: 22px; background: #2F6683; }
+  /* eleven rows of dots; the middle row is the volume scale, with one orange dot at the current level */
+  .grille { position: relative; height: 99px; margin: 18px 6px 0; cursor: pointer; touch-action: none;
+            background: radial-gradient(#12303F 1.7px, transparent 2.2px) center top / 9px 9px; }
+  .grille:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+  #dot { position: absolute; top: 49.5px; left: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; pointer-events: none;
+         background: var(--accent); transition: left .2s ease-out, box-shadow .6s; }
+  #dot.lit { box-shadow: 0 0 6px 1px #F28C28aa; }
+  .grille.drag #dot { transition-duration: .06s, .6s; transform: scale(1.6); }
+  .preset { position: relative; min-width: 0; aspect-ratio: 0.95; overflow: hidden; border-radius: 12px;
+            background: var(--bg); color: #F2F7FA; border: 0; padding: 0; display: block;
+            user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .flash { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none;
+           animation: flash .9s ease-out forwards; }
+  .flash svg { width: min(60vmin, 320px); height: min(60vmin, 320px); fill: #fff; }
+  @keyframes flash { 0% { opacity: 0; transform: scale(.85); } 20%, 60% { opacity: .35; transform: none; } 100% { opacity: 0; } }
+  .preset.blank { border: 2px dashed var(--line); color: var(--muted); }
+  .preset.playing { box-shadow: 0 0 0 3px var(--accent); }
+  .preset.playing .num { background: var(--accent); color: var(--on-accent); }
   .preset:hover img, .preset:focus-visible img { filter: brightness(1.15); }
-  .preset:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .art { position: relative; width: 100%; height: 100%; overflow: hidden; display: grid; place-items: center; }
   .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-  .art .initials { font-size: 1.6rem; font-weight: 700; color: #7d8189; }
+  .art .initials { font-size: 1.5rem; font-weight: 700; }
   .preset .art img { object-fit: cover; }
-  .num { position: absolute; left: 10px; top: 5px; min-width: 1.4rem; height: 1.4rem; border-radius: 4px;
-         background: #1b1c1ecc; color: #d5d7db; font-size: .85rem; font-weight: 700; display: grid; place-items: center; }
-  .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 13px 4px; font-size: .72rem; text-align: center;
-           background: linear-gradient(transparent, #000c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .preset:nth-child(-n+3) .num { top: 28px; }
-  .preset:nth-child(n+4) .label { padding-bottom: 26px; }
-  .label.empty { color: #888; }
+  .preset .initials { margin-bottom: 14px; }
+  .num { position: absolute; left: 6px; top: 6px; min-width: 22px; height: 22px; border-radius: 6px;
+         background: #0F2D3Fd9; color: #F2F7FA; font-size: .8rem; font-weight: 700; display: grid; place-items: center; }
+  .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px 5px; font-size: .75rem; text-align: center;
+           background: #0F2D3Fd9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .label.empty { background: transparent; color: var(--muted); }
   .presets.loading .preset { pointer-events: none; animation: pulse 1s ease-in-out infinite alternate; }
   .presets.loading .label { visibility: hidden; }
   @keyframes pulse { from { opacity: 1; } to { opacity: .45; } }
   .preset.broken img { filter: grayscale(1) brightness(.4); }
-  .preset.broken .art::after { content: var(--offline, "Offline"); position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-                               background: #dc2626; color: #fff; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+  .preset.broken .art { background: #3A4A54 !important; color: #9DB7C5 !important; }
+  .preset.broken::after { content: var(--offline, "Offline"); position: absolute; top: 6px; right: 6px;
+                          background: var(--danger); color: var(--on-accent); font-size: .7rem; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
 
   #install, #toast { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 430px; margin: 0 auto; gap: 10px; align-items: center;
-             padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: Canvas; box-shadow: 0 4px 16px #0004; font-size: .9rem; }
+             padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 4px 16px #0004; font-size: .9rem; }
   #install:not([hidden]), #toast:not([hidden]) { display: flex; }
   #install span, #toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   #install .plain, #toast .plain { padding: 6px 12px; }
 
-  /* station picker */
+  /* station picker: one column, capped on wide screens */
   #picker { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0;
-            background: Canvas; color: CanvasText; }
-  #picker[open] { display: flex; flex-direction: column; }
-  .bar { display: flex; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); }
-  .bar h2 { font-size: 1.1rem; margin: 0; white-space: nowrap; }
-  .bar input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid var(--line);
-               border-radius: 8px; background: transparent; color: inherit; }
+            background: var(--deep); color: inherit;
+            /* grows out of the pressed key and shrinks back into it */
+            opacity: 0; transform: scale(.82);
+            transition: opacity .22s ease-out, transform .22s cubic-bezier(.2, .8, .2, 1), display .22s allow-discrete, overlay .22s allow-discrete; }
+  #picker[open] { display: flex; justify-content: center; opacity: 1; transform: none; }
+  @starting-style { #picker[open] { opacity: 0; transform: scale(.82); } }
+  /* where the browser can, the key's square itself travels to the first row instead (see travel) */
+  .morph #picker { transition: none; }
+  ::view-transition-group(station) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+  ::view-transition-old(station), ::view-transition-new(station) { height: 100%; object-fit: cover; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .24s; }
+  .col { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 640px; background: var(--bg); }
+  .bar { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: 6px 8px; }
+  .bar h2 { font-size: 1.05rem; margin: 0; text-align: center; }
+  .round { width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; padding: 0; display: grid; place-items: center; }
+  .round:hover, .round[aria-expanded="true"] { background: var(--strip); }
+  .round svg { width: 22px; height: 22px; }
   .plain { border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 8px 14px; white-space: nowrap; }
   .plain:hover { border-color: var(--accent); }
-  .body { flex: 1; overflow: auto; padding: 16px 20px 28px; }
-  #hint { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
-  #hint.error { color: #dc2626; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-  .card { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; }
-  .card:hover, .card:has(.pick:focus-visible) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-  .card .pick { flex: 1; min-width: 0; text-align: left; border: 0; padding: 0; background: transparent; outline: 0;
-                display: flex; flex-direction: column; }
-  .card .art { height: auto; aspect-ratio: 1; background: #8882; }
-  .card .art img { object-fit: cover; }
-  .card .title { margin: 8px 10px 10px; font-size: .9rem; font-weight: 600; line-height: 1.25; overflow: hidden;
-                 display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-  .card .more { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 50%; padding: 0;
-                background: #000a; color: #fff; font: italic 700 .9rem/1 Georgia, serif; }
-  .card .listen { right: auto; left: 6px; }
-  .card .listen svg { display: block; width: 16px; height: 16px; margin: auto; fill: currentColor; }
-  .card .more:hover, .card .more[aria-expanded="true"], .card .listen.on { background: var(--accent); }
-  .card .listen.on.wait { animation: pulse .5s ease-in-out infinite alternate; }
-  .card .more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .card .cover { position: relative; width: 100%; }
-  .card .likes { position: absolute; right: 6px; bottom: 6px; padding: 2px 7px; border-radius: 10px; background: #000a; color: #fff; font-size: .72rem; }
-  /* lies over the card without taking its click: a tap anywhere still picks the station */
-  .card .details { position: absolute; inset: 0; padding: 10px 38px 10px 10px; overflow: hidden; pointer-events: none;
-                   background: Canvas; font-size: .78rem; overflow-wrap: anywhere; }
-  .card .details div:first-child { font-weight: 600; font-size: .85rem; }
-  .card .details div + div { margin-top: 6px; color: var(--muted); }
-  .custom { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); align-items: center; }
-  .custom input { flex: 1 1 180px; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid var(--line);
-                  border-radius: 8px; background: transparent; color: inherit; }
-  .custom span { font-size: .85rem; color: var(--muted); }
-  .danger:hover { border-color: #dc2626; color: #dc2626; }
+  .find { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 0; border-bottom: 1px solid var(--soft); }
+  .find input, .sheet input { font: inherit; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px;
+                              background: var(--deep); color: inherit; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 12px; scrollbar-width: none; }
+  .chips button { flex: none; height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line); background: transparent;
+                  font-size: .9rem; font-weight: 600; }
+  .chips [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .body { flex: 1; min-height: 0; overflow: auto; }
+  #hint { color: var(--muted); font-size: .82rem; margin: 0; padding: 12px 16px 6px; }
+  #hint.error, .sheet p.error { color: var(--danger); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; border-bottom: 1px solid #21506A; }
+  .row.now { padding-block: 10px; background: var(--raised); border-color: var(--soft); }
+  .what { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; padding: 0; background: transparent; text-align: left; }
+  button.what { padding: 10px 0; }
+  button.what:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .row .art { flex: none; width: 48px; height: 48px; border-radius: 8px; background: #8882; }
+  .row .art img { object-fit: cover; }
+  .row .art .initials { font-size: .95rem; }
+  .text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { font-size: .95rem; font-weight: 600; }
+  .meta, .likes { font-size: .75rem; color: var(--muted); }
+  .likes { flex: none; }
+  .row .blank { flex: none; width: 48px; height: 48px; border-radius: 8px; border: 2px dashed #5A8AA3; }
+  .tag { flex: none; padding: 3px 8px; border-radius: 10px; background: #F28C2833; color: #FFB870; font-size: .75rem; font-weight: 600; }
+  .listen { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #5A8AA3; background: transparent; padding: 0;
+            display: grid; place-items: center; }
+  .listen svg { width: 20px; height: 20px; fill: currentColor; }
+  .listen.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .listen.on.wait { animation: pulse .5s ease-in-out infinite alternate; }
+  #moreMenu { position: absolute; top: 52px; right: 10px; z-index: 2; width: 228px; padding: 6px 0; border: 1px solid var(--line);
+              border-radius: 12px; background: var(--raised); box-shadow: 0 8px 28px #0006; display: flex; flex-direction: column; }
+  #moreMenu button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border: 0; background: transparent; text-align: left; }
+  #moreMenu button:hover, #moreMenu button:focus-visible { background: #8883; outline: 0; }
+  #moreMenu svg { flex: none; width: 20px; height: 20px; }
+  #moreMenu .danger { color: var(--danger); border-top: 1px solid #21506A; }
+  /* confirmation and custom stream: a sheet from the bottom on phones, a centred box on wide screens */
+  .overlay { position: fixed; inset: 0; z-index: 3; display: grid; align-items: end; justify-items: center; background: #0008;
+             animation: fade .18s ease-out; }
+  .overlay .sheet { animation: rise .22s cubic-bezier(.2, .8, .2, 1); }
+  #moreMenu { animation: fade .12s ease-out; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes rise { from { transform: translateY(32px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  .sheet { width: 100%; max-width: 640px; margin: 0; padding: 20px; border-radius: 20px 20px 0 0; background: var(--raised);
+           box-shadow: 0 -8px 32px #0004; display: flex; flex-direction: column; gap: 16px; }
+  @media (min-width: 700px) { .overlay { align-items: center; } .sheet { max-width: 420px; border-radius: 20px; } }
+  .sheet h3 { margin: 0; font-size: 1.25rem; line-height: 1.25; overflow-wrap: anywhere; }
+  .sheet p { margin: 6px 0 0; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
+  .sheet .row { padding: 0; border: 0; }
+  .sheet .row .art { width: 64px; height: 64px; border-radius: 12px; }
+  .sheet label { display: flex; flex-direction: column; gap: 6px; font-size: .82rem; font-weight: 600; }
+  .sheet input { height: 48px; font-weight: 400; }
+  .actions { display: flex; gap: 10px; }
+  .actions button { flex: 1; min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: transparent; font-weight: 600; }
+  .actions .go { border: 0; background: var(--accent); color: var(--on-accent); }
+  .actions .go.danger { background: var(--danger); }
+  .actions button:disabled { opacity: .6; }
 
   /* menu */
   #menuButton { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
@@ -108,13 +176,13 @@
   #menuButton:hover, #menuButton[aria-expanded="true"] { background: #8883; }
   #menuButton svg, #menu svg { display: block; width: 24px; height: 24px; fill: currentColor; }
   #menu { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 44px); right: max(8px, env(safe-area-inset-right));
-          min-width: 170px; padding: 6px 0; border-radius: 8px; background: Canvas; border: 1px solid var(--line); box-shadow: 0 4px 16px #0004; }
+          min-width: 170px; padding: 6px 0; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); box-shadow: 0 4px 16px #0004; }
   #menu button, #menu a { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; background: transparent; text-align: left; color: inherit; text-decoration: none; }
-  #menu .radio { flex: none; box-sizing: border-box; width: 16px; height: 16px; margin: 0 4px; border: 2px solid #888; border-radius: 50%; }
+  #menu .radio { flex: none; box-sizing: border-box; width: 16px; height: 16px; margin: 0 4px; border: 2px solid #8FAEC0; border-radius: 50%; }
   #menu [aria-checked="true"] .radio { border-color: var(--accent); background: radial-gradient(var(--accent) 0 4px, transparent 5px); }
   #menu button:disabled { opacity: .45; pointer-events: none; }
   #menu .switch { flex: none; width: 24px; height: 14px; border-radius: 7px; background: #8886; position: relative; transition: background .15s; }
-  #menu .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: Canvas; transition: left .15s; }
+  #menu .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #F2F7FA; transition: left .15s; }
   #menu [aria-checked="true"] .switch { background: var(--accent); }
   #menu [aria-checked="true"] .switch::after { left: 12px; }
   #version { padding: 6px 16px 4px; font-size: .72rem; color: var(--muted); }
@@ -123,7 +191,7 @@
   #menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
   #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: #8883; outline: 0; }
   #qr, #sync { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
-        background: Canvas; color: CanvasText; box-shadow: 0 8px 32px #0006; }
+        background: var(--raised); color: inherit; box-shadow: 0 8px 32px #0006; }
   #qr::backdrop, #sync::backdrop { background: #0008; }
   #qr h2, #sync h2 { font-size: 1.1rem; margin: 0 0 14px; }
   #qr svg { display: block; width: 100%; height: auto; border-radius: 8px; }
@@ -149,8 +217,17 @@
 </style>
 </head>
 <body>
+<header id="top">
+  <h1 id="speakerName"></h1>
+  <span id="subtitle" data-t="title" hidden></span>
+</header>
 <main>
-  <div class="presets" id="presets"></div>
+  <div class="speaker" id="speakerBody">
+    <div class="presets" id="presets"></div>
+    <div class="grille" id="grille" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" data-t-label="volume"><span id="dot" hidden></span></div>
+  </div>
+  <p id="tapHint" data-t="tapHint"></p>
+  <button id="editKey" hidden></button>
   <p id="status"></p>
 </main>
 
@@ -204,25 +281,65 @@
   <button class="plain" id="undo" data-t="undo"></button>
 </div>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="bezel" clipPathUnits="objectBoundingBox"><path d="M0.015,0.16 Q0.015,0.09 0.05,0.085 Q0.5,0.005 0.95,0.085 Q0.985,0.09 0.985,0.16 L0.985,0.84 Q0.985,0.91 0.95,0.915 Q0.5,0.995 0.05,0.915 Q0.015,0.91 0.015,0.84 Z"/></clipPath></svg>
-
 <dialog id="picker">
-  <div class="bar">
-    <h2 id="pickerTitle"></h2>
-    <input id="q" type="search" data-t-placeholder="searchStations" autocomplete="off" data-t-label="searchStations">
-    <button class="plain" id="close" data-t="close"></button>
+  <div class="col">
+    <div class="bar">
+      <button class="round" id="close" data-t-label="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <h2 id="pickerTitle"></h2>
+      <button class="round" id="more" data-t-label="more" aria-haspopup="menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+      </button>
+    </div>
+    <div id="moreMenu" role="menu" hidden>
+      <button role="menuitem" id="menuCustom">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+        <span data-t="customUrl"></span>
+      </button>
+      <button role="menuitem" class="danger" id="clear">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+        <span data-t="clearPreset"></span>
+      </button>
+    </div>
+    <div class="find">
+      <input id="q" type="search" data-t-placeholder="searchStations" autocomplete="off" data-t-label="searchStations">
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="body">
+      <div id="current"></div>
+      <p id="hint"></p>
+      <div id="cards"></div>
+    </div>
   </div>
-  <div class="body">
-    <p id="hint"></p>
-    <div class="cards" id="cards"></div>
+  <div class="overlay" id="confirm" hidden>
+    <div class="sheet" role="alertdialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+      <div class="row" id="confirmStation"></div>
+      <div>
+        <h3 id="confirmTitle"></h3>
+        <p id="confirmText"></p>
+      </div>
+      <div class="actions">
+        <button type="button" id="confirmNo" data-t="cancel"></button>
+        <button type="button" class="go" id="confirmYes"></button>
+      </div>
+    </div>
   </div>
-  <form class="custom" id="custom">
-    <span data-t="customStream"></span>
-    <input id="cName" data-t-placeholder="name" maxlength="60" data-t-label="customName">
-    <input id="cUrl" type="url" data-t-placeholder="streamUrl" required data-t-label="customUrl">
-    <button class="plain" data-t="useUrl"></button>
-    <button class="plain danger" type="button" id="clear" data-t="clearPreset"></button>
-  </form>
+  <div class="overlay" id="customSheet" hidden>
+    <form class="sheet" id="custom" aria-labelledby="customTitle">
+      <div>
+        <h3 id="customTitle" data-t="customTitle"></h3>
+        <p id="customText"></p>
+      </div>
+      <label><span data-t="name"></span><input id="cName" maxlength="60" data-t-placeholder="customName"></label>
+      <label><span data-t="streamUrlLabel"></span><input id="cUrl" type="url" data-t-placeholder="streamUrl" required></label>
+      <p id="customNote" hidden></p>
+      <div class="actions">
+        <button type="button" id="customNo" data-t="cancel"></button>
+        <button class="go" data-t="useUrl"></button>
+      </div>
+    </form>
+  </div>
 </dialog>
 
 <script>
@@ -256,10 +373,18 @@ function el(tag, cls, text) {
   return e;
 }
 
-function art(image, name) {
+// stations without artwork get one of the speaker colourways, always the same one for a name
+const WAYS = [['#2A6080', '#fff'], ['#6E94B5', '#10202B'], ['#EBC3CF', '#6B1D33'], ['#F2955A', '#10202B'],
+  ['#9A958A', '#10202B'], ['#26272A', '#F2F7FA'], ['#CDE7DB', '#1F5F57']];
+
+function art(image, name, blank = '–') {
   const box = el('div', 'art');
-  const initials = () => box.replaceChildren(el('span', 'initials',
-    (name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '–'));
+  const initials = () => {
+    const text = (name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    if (text) [box.style.background, box.style.color] = WAYS[[...name].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 0) % WAYS.length];
+    box.querySelector('img')?.remove();
+    box.prepend(el('span', 'initials', text || blank));
+  };
   if (image) {
     const img = new Image();
     img.alt = '';
@@ -274,6 +399,7 @@ function art(image, name) {
 
 let last = {};
 function render(state) {
+  const heard = 'volume' in state;  // only what the speaker just reported moves the dot, not a remembered level
   state = last = { ...last, ...state };  // a partial update (after the offline check) keeps the rest
   presets = state.presets;
   country = state.country || country;
@@ -281,6 +407,8 @@ function render(state) {
   if (typeof state.sync === 'boolean') localStorage.sync = (sync = state.sync) ? '1' : '';
   $('status').className = '';
   $('status').textContent = '';
+  $('speakerName').textContent = state.speaker || t('title');
+  $('subtitle').hidden = !state.speaker;
   if (state.speakers) {
     speakers = state.speakers;
     speaker = state.id || '';
@@ -302,7 +430,9 @@ function render(state) {
       $('status').append(t('noSpeaker') + ' ', again);
     }
   }
-  $('presets').hidden = !presets.length;
+  $('speakerBody').hidden = !presets.length;
+  showEdit();
+  if (heard && !$('speakerBody').hidden && !sending) showVolume(sent = state.volume, state.volume !== volume);
   $('presets').classList.toggle('loading', !!state.loading);
   if (state.loading) $('status').textContent = t('looking');
   if (state.setup === false) {
@@ -322,10 +452,14 @@ function render(state) {
     $('status').textContent = t('notStoredOn', { names: state.syncFailed.join(', ') });
   }
   $('presets').replaceChildren(...presets.map(p => {
-    const tile = el('button', 'preset');
-    tile.ariaLabel = t('changePreset', { id: p.id, name: p.name || t('empty') });
-    tile.onclick = () => openPicker(p);
-    const box = art(p.image, p.name);
+    const tile = el('button', 'preset' + (p.name ? '' : ' blank'));
+    tile.ariaLabel = t(p.name ? 'playPreset' : 'changePreset', { id: p.id, name: p.name || t('empty') });
+    hold(tile, p);
+    if (p.id === state.playing) {
+      tile.classList.add('playing');
+      tile.ariaLabel += ` (${t('playing')})`;
+    }
+    const box = art(p.image, p.name, '+');
     box.append(el('span', 'num', p.id));
     tile.append(box, el('div', 'label' + (p.name ? '' : ' empty'), p.name || t('empty')));
     tile.title = p.other ? t('otherSource', { name: p.name, source: p.other.toLowerCase() }) : p.name;
@@ -338,6 +472,106 @@ function render(state) {
     return tile;
   }));
 }
+
+// like the speaker's own buttons: a tap plays the station, or stops it when it plays; holding a key changes its station
+function hold(tile, p) {
+  let timer, held = false, at = null;
+  const cancel = () => clearTimeout(timer);
+  tile.onpointerdown = e => {
+    cancel();
+    held = false;
+    at = [e.clientX, e.clientY];
+    timer = setTimeout(() => { held = true; navigator.vibrate?.(15); openPicker(p, tile); }, 500);
+  };
+  tile.onpointermove = e => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10) cancel(); };
+  tile.onpointerup = tile.onpointerleave = tile.onpointercancel = cancel;
+  tile.oncontextmenu = e => e.preventDefault();
+  tile.onclick = () => {
+    if (held) return void (held = false);
+    if (!p.name) return openPicker(p, tile);
+    chosen = p.id;
+    showEdit();
+    toggle(p);
+  };
+}
+
+// the key pressed last can be edited from the button below the keypad, which takes the hint's place
+let chosen = null;
+function showEdit() {
+  const at = presets.findIndex(p => p.id === chosen);
+  $('tapHint').hidden = !presets.length || at >= 0;
+  $('editKey').hidden = !presets.length || at < 0;
+  if (at < 0) return;
+  $('editKey').textContent = t('editPreset', { id: chosen });
+  $('editKey').onclick = () => openPicker(presets[at], $('presets').children[at]);
+}
+
+async function toggle(p) {
+  try {
+    const { playing } = await call(`/api/play/${p.id}${who()}`, { method: 'POST' });
+    if (playing !== p.id) chosen = null;  // stopped: the hint is back
+    render({ playing });
+    const flash = el('span', 'flash');
+    flash.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${playing === p.id ? 'M8 5v14l11-7z' : 'M6 5h4v14H6zM14 5h4v14h-4z'}"/></svg>`;
+    document.body.append(flash);
+    setTimeout(() => flash.remove(), 900);
+  } catch (err) { $('status').className = 'error'; $('status').textContent = err.message; }
+}
+
+let volume = null, dim;
+const columns = () => 2 * Math.floor(($('grille').clientWidth / 2 - 4.5) / 9) + 1;
+function showVolume(level, lit) {
+  volume = level;
+  $('dot').hidden = level == null;
+  if (level == null) return;
+  const n = columns();
+  $('dot').style.left = `calc(50% + ${(Math.round(level / 100 * (n - 1)) - (n - 1) / 2) * 9}px)`;
+  $('grille').ariaValueNow = level;
+  if (!lit) return;
+  $('dot').classList.add('lit');
+  clearTimeout(dim);
+  dim = setTimeout(() => $('dot').classList.remove('lit'), 3000);
+}
+addEventListener('resize', () => showVolume(volume));  // the columns are counted from the grille's width
+// one request at a time: while the dot is dragged, the newest level goes out as soon as the last one is answered
+let sent = null, sending = false;
+function setVolume(column) {
+  const n = columns();
+  if (sent == null) sent = volume;
+  showVolume(Math.round(Math.max(0, Math.min(n - 1, column)) / (n - 1) * 100), true);
+  send();
+}
+async function send() {
+  if (sending || volume === sent) return;
+  sending = true;
+  const level = volume;
+  try {
+    await call('/api/volume' + who(), { method: 'POST', body: JSON.stringify({ volume: level }) });
+    sent = level;
+  } catch (err) {
+    showVolume(sent, true);
+    $('status').className = 'error';
+    $('status').textContent = err.message;
+  }
+  sending = false;
+  send();
+}
+const column = () => Math.round((volume || 0) / 100 * (columns() - 1));
+const columnAt = e => {
+  const box = $('grille').getBoundingClientRect();
+  return Math.round((e.clientX - box.left - box.width / 2) / 9 + (columns() - 1) / 2);
+};
+$('grille').onpointerdown = e => {
+  $('grille').setPointerCapture(e.pointerId);
+  $('grille').classList.add('drag');
+  setVolume(columnAt(e));
+};
+$('grille').onpointermove = e => { if ($('grille').classList.contains('drag')) setVolume(columnAt(e)); };
+$('grille').onpointerup = $('grille').onpointercancel = () => $('grille').classList.remove('drag');
+$('grille').onkeydown = e => {
+  const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+  if (step) { e.preventDefault(); setVolume(column() + step); }
+};
 
 async function check() {
   try { health = await call('/api/check' + who()); } catch { return; }
@@ -365,60 +599,136 @@ async function call(url, options) {
   return data;
 }
 
-function openPicker(p) {
+const GENRES = ['', 'pop', 'rock', 'alternative', 'jazz', 'classical', 'news', 'electronic'];
+let genre = '';
+
+function chips() {
+  $('chips').replaceChildren(...GENRES.map(g => {
+    const chip = el('button', '', t('genre.' + (g || 'all')));
+    chip.type = 'button';
+    chip.ariaPressed = g === genre;
+    chip.onclick = () => { genre = g; chips(); search(); };
+    return chip;
+  }));
+}
+
+const meta = s => [s.tags && s.tags[0], s.country, [s.codec, s.bitrate ? s.bitrate + ' kbit/s' : ''].filter(Boolean).join(' ')]
+  .filter(Boolean).join(' · ');
+
+function what(tag, s, sub) {
+  const box = el(tag, 'what'), text = el('span', 'text');
+  text.append(el('span', 'title', s.name), el('span', 'meta', sub));
+  box.append(art(s.image, s.name), text);
+  return box;
+}
+
+function listenButton(s) {
+  const button = el('button', 'listen');
+  button.type = 'button';
+  icon(button, false);
+  button.onclick = () => preview(s, button);
+  return button;
+}
+
+function closeLayers() {
+  stopPreview();
+  $('confirm').hidden = $('customSheet').hidden = $('moreMenu').hidden = true;
+  $('more').ariaExpanded = false;
+}
+
+// the square of the key becomes the square in the first row of the list, and the other way round on closing
+const morph = !!document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+document.documentElement.classList.toggle('morph', morph);
+function travel(from, change, to) {
+  if (!morph || !from) return change();
+  from.style.viewTransitionName = 'station';
+  const moving = document.startViewTransition(() => {
+    from.style.viewTransitionName = '';
+    change();
+    const target = to();
+    if (target) target.style.viewTransitionName = 'station';
+  });
+  moving.finished.finally(() => { const target = to(); if (target) target.style.viewTransitionName = ''; });
+}
+const firstSquare = () => $('current').querySelector('.art, .blank');
+const keyOf = () => $('presets').children[presets.findIndex(p => p.id === editing.id)];
+const closePicker = (change, from = firstSquare()) => travel(from, () => { if (change) change(); $('picker').close(); }, keyOf);
+
+function openPicker(p, from) {
+  travel(from, () => showPicker(p, from), firstSquare);
+}
+
+function showPicker(p, from) {
   hideToast();
   editing = p;
+  const key = from.getBoundingClientRect();
+  $('picker').style.transformOrigin = `${key.left + key.width / 2}px ${key.top + key.height / 2}px`;
+  genre = '';
   $('pickerTitle').textContent = t('preset', { id: p.id });
   $('q').value = '';
-  $('cName').value = p.url ? p.name : '';
-  $('cUrl').value = p.url;
   $('clear').hidden = !p.name;
+  closeLayers();
+  chips();
+  const now = el('div', 'row now');
+  if (p.name) {
+    let host = p.url;
+    try { host = new URL(p.url).host; } catch {}
+    now.append(what('div', p, host || (p.other || '').toLowerCase()), el('span', 'tag', t('current')));
+    if (p.url) now.append(listenButton(p));
+  } else now.append(el('span', 'blank'), el('span', 'meta', t('presetEmpty', { id: p.id })));
+  $('current').replaceChildren(now);
   $('picker').showModal();
   $('q').focus();
   search();
 }
 
 async function search() {
-  const q = $('q').value.trim(), mine = ++seq;
+  const q = $('q').value.trim(), asked = [q, genre].filter(Boolean).join(' '), mine = ++seq;
   const hint = $('hint');
   hint.className = '';
   hint.textContent = t('loading');
   let found;
   try {
-    found = await call(`/api/search?q=${encodeURIComponent(q)}&country=${country}`);
+    found = await call(`/api/search?q=${encodeURIComponent(asked)}&country=${country}`);
   } catch (err) {
     if (mine === seq) { hint.className = 'error'; hint.textContent = err.message; $('cards').replaceChildren(); }
     return;
   }
   if (mine !== seq) return;
   stopPreview();
-  hint.textContent = q ? tn('results', found.length, { q })
+  // the preset's own station is the first row already
+  found = found.filter(s => s.url !== editing.url && s.name !== editing.name);
+  hint.textContent = !found.length ? t('noStations')
+    : asked ? tn('results', found.length, { q: [q, genre && t('genre.' + genre)].filter(Boolean).join(' ') })
     : country ? t('popularIn', { country }) : t('popular');
   $('cards').replaceChildren(...found.map(s => {
-    const card = el('div', 'card'), pick = el('button', 'pick'), more = el('button', 'more', 'i');
-    pick.type = more.type = 'button';
-    const cover = el('div', 'cover');
-    cover.append(art(s.image, s.name));
-    if (s.votes) cover.append(el('span', 'likes', '♥ ' + short(s.votes)));
-    pick.append(cover, el('div', 'title', s.name));
-    const listen = el('button', 'more listen');
-    listen.type = 'button';
-    icon(listen, false);
-    listen.onclick = () => preview(s, listen);
-    pick.title = s.name;
-    pick.onclick = () => store({ name: s.name, url: s.url, image: s.image, uuid: s.uuid });
-    const details = el('div', 'details');
-    details.hidden = true;
-    let host = s.url;
-    try { host = new URL(s.url).host; } catch {}
-    details.append(...[s.name, [s.country, s.codec, s.bitrate ? s.bitrate + ' kbit/s' : '', s.votes ? '♥ ' + s.votes : '']
-      .filter(Boolean).join(' · '), s.tags.join(', '), host].filter(Boolean).map(line => el('div', '', line)));
-    more.ariaLabel = more.title = t('details');
-    more.ariaExpanded = false;
-    more.onclick = () => { details.hidden = !details.hidden; more.ariaExpanded = !details.hidden; };
-    card.append(pick, details, listen, more);
-    return card;
+    const row = el('div', 'row'), pick = what('button', s, meta(s));
+    pick.type = 'button';
+    pick.title = [s.name, ...s.tags].join(', ');
+    pick.onclick = () => confirmBox(t('saveQuestion', { name: s.name, id: editing.id }),
+      editing.name ? t('replaces', { name: editing.name }) : t('emptyNow', { id: editing.id }), t('save'), false, s,
+      () => store({ name: s.name, url: s.url, image: s.image, uuid: s.uuid }, $('confirmText')));
+    row.append(pick);
+    if (s.votes) row.append(el('span', 'likes', '♥ ' + short(s.votes)));
+    row.append(listenButton(s));
+    return row;
   }));
+}
+
+// nothing is stored on a single tap: saving and clearing are asked for first
+let confirmed = null;
+function confirmBox(title, text, label, danger, station, action) {
+  stopPreview();
+  $('confirmStation').hidden = !station;
+  $('confirmStation').replaceChildren(...(station ? [what('div', station, meta(station)), listenButton(station)] : []));
+  $('confirmTitle').textContent = title;
+  $('confirmText').className = '';
+  $('confirmText').textContent = text;
+  $('confirmYes').textContent = label;
+  $('confirmYes').classList.toggle('danger', danger);
+  confirmed = action;
+  $('confirm').hidden = false;
+  $('confirmYes').focus();
 }
 
 const short = n => n < 1000 ? n : n < 1e6 ? Math.floor(n / 1000) + 'k' : Math.floor(n / 1e5) / 10 + 'M';
@@ -468,22 +778,22 @@ function preview(s, button) {
   next();
 }
 
-async function store(preset) {
-  const hint = $('hint');
-  hint.className = '';
-  hint.textContent = t('saving');
+async function store(preset, note = $('hint')) {
+  note.hidden = false;
+  note.className = '';
+  note.textContent = t('saving');
   const was = editing, url = `/api/preset/${was.id}${who()}${syncing() ? (who() ? '&' : '?') + 'sync=1' : ''}`;
   try {
     const state = await call(url, { method: 'POST', body: JSON.stringify(preset) });
-    render(state);
-    $('picker').close();
+    // a confirmed station flies from the confirmation to its key
+    closePicker(() => render(state), !$('confirm').hidden && $('confirmStation').querySelector('.art') || firstSquare());
     check();
-    const now = presets.find(p => p.id === was.id);
+    const now = state.presets.find(p => p.id === was.id);  // the keys themselves change a moment later, in the transition
     // a preset of another source (Spotify, Bluetooth…) cannot be written back
     if (!was.other && now && (now.url !== was.url || now.name !== was.name || now.image !== was.image))
       offerUndo(now.url ? t('presetChanged', { id: was.id, name: now.name }) : t('presetCleared', { id: was.id }),
         url, { name: was.name, url: was.url, image: was.image });
-  } catch (err) { hint.className = 'error'; hint.textContent = err.message; }
+  } catch (err) { note.className = 'error'; note.textContent = err.message; }
 }
 
 const hideToast = () => { $('toast').hidden = true; };
@@ -501,15 +811,42 @@ function offerUndo(text, url, was) {
 }
 
 $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
-$('close').onclick = () => $('picker').close();
-$('picker').addEventListener('close', stopPreview);
-$('clear').onclick = () => store({ url: '' });
+$('close').onclick = () => closePicker();
+$('picker').addEventListener('close', closeLayers);
+// Escape closes what lies on top first
+$('picker').addEventListener('cancel', e => {
+  e.preventDefault();
+  if ($('confirm').hidden && $('customSheet').hidden && $('moreMenu').hidden) closePicker();
+  else closeLayers();
+});
+$('more').onclick = e => {
+  e.stopPropagation();
+  $('more').ariaExpanded = !($('moreMenu').hidden = !$('moreMenu').hidden);
+};
+$('picker').addEventListener('click', () => { $('moreMenu').hidden = true; $('more').ariaExpanded = false; });
+for (const layer of [$('confirm'), $('customSheet')]) layer.onclick = e => { if (e.target === layer) closeLayers(); };
+$('confirmNo').onclick = $('customNo').onclick = closeLayers;
+$('confirmYes').onclick = async () => {
+  $('confirmYes').disabled = true;
+  await confirmed();
+  $('confirmYes').disabled = false;
+};
+$('clear').onclick = () => confirmBox(t('clearQuestion', { id: editing.id }), t('clearText', { name: editing.name }),
+  t('clearPreset'), true, null, () => store({ url: '' }, $('confirmText')));
+$('menuCustom').onclick = () => {
+  $('cName').value = editing.url ? editing.name : '';
+  $('cUrl').value = editing.url;
+  $('customText').textContent = t('customText', { id: editing.id });
+  $('customNote').hidden = true;
+  $('customSheet').hidden = false;
+  $('cUrl').focus();
+};
 $('custom').addEventListener('submit', e => {
   e.preventDefault();
   const url = $('cUrl').value.trim();
   // editing the current station keeps its artwork; a new name and a new URL is another station
   const name = $('cName').value;
-  store({ name, url, image: url === editing.url || name.trim() === editing.name ? editing.image : '' });
+  store({ name, url, image: url === editing.url || name.trim() === editing.name ? editing.image : '' }, $('customNote'));
 });
 
 // QR code (byte mode, error correction L, versions 1-5) as rows of 0/1
@@ -701,13 +1038,18 @@ function load(scan) {
   return call('/api/state' + who() + (scan ? (who() ? '&' : '?') + 'scan=1' : ''))
     .then(state => {
       // remembered so the next visit shows the keys at once, before the speaker has answered
-      try { localStorage.state = JSON.stringify({ ...state, setup: undefined }); } catch {}
+      try { localStorage.state = JSON.stringify({ ...state, setup: undefined, playing: undefined }); } catch {}
       render({ loading: false, syncFailed: [], syncedFrom: '', ...state });
     })
     .then(catchUp)
     .then(check)
     .catch(err => { $('presets').classList.remove('loading'); $('status').className = 'error'; $('status').textContent = err.message; });
 }
+// the speaker's own buttons and other remotes change what plays, so the mark is looked up again now and then
+setInterval(() => {
+  if (document.hidden || $('picker').open || !speaker) return;
+  call('/api/playing' + who()).then(({ playing }) => { if (playing === last.playing) return; if (!playing) chosen = null; render({ playing }); }).catch(() => {});
+}, 10000);
 // first paint without waiting: the keys as they were last time, else six empty keys
 let remembered = null;
 try { remembered = JSON.parse(localStorage.state); } catch {}

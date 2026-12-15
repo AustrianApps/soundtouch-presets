@@ -34,13 +34,14 @@ It does one thing: **the physical preset buttons work again, as simply and as re
 - Only one setting on the speaker is changed (where it looks up radio stations). Everything else stays as it was, including AirPlay, Spotify, Bluetooth and AUX.
 - One small container, no dependencies beyond Python's standard library.
 
-**Intentionally left out:** remote control, volume, play/pause, multi-room, a now-playing view, user accounts. The speaker has buttons for that, and every extra feature is one more thing that can break. If you want a full replacement for the SoundTouch app, see [related projects](#related-projects).
-
 ## Features
 
 - Web page showing the six presets, laid out like the buttons on the speaker
-- Station search with logos (via [radio-browser.info](https://www.radio-browser.info)), starting with the most popular stations of your country
-- Any stream URL can be entered by hand
+- The keys work like the speaker's own: **tap** one to play its station on the speaker, or to stop it; **hold** it to change its station. After a tap, an **Edit preset** button below the keypad opens the same station list
+- Volume: tap or drag along the grille below the keys. The orange dot shows the current level, from silent on the left to full on the right
+- Station search with logos (via [radio-browser.info](https://www.radio-browser.info)), starting with the most popular stations of your country, with a row of genres to narrow it down
+- Listen to a station in the browser before choosing it; nothing is stored until you confirm
+- Any stream URL can be entered by hand (⋮ in the station list → **Custom stream URL**)
 - https-only stations work too: the service relays them, because the speaker itself can only fetch plain http
 - Presets that have gone offline are marked on the page
 - Speakers on your network are found automatically
@@ -73,7 +74,7 @@ Then, on any platform:
 
 1. Open the page **by the IP address** of that machine, e.g. `http://192.168.1.10:8423` (not `localhost` or a host name). Your speakers are found automatically.
 2. Press **Connect speaker**. The speaker restarts once, which takes about a minute.
-3. Tap a preset, pick a station, and press the matching button on the speaker.
+3. Hold a preset on the page (an empty one only needs a tap), pick a station and confirm. Then tap it on the page or press the matching button on the speaker.
 
 With several speakers, switch between them in the menu (top right) and connect each one once. This has so far been tried with a single speaker only, so [reports](#help-wanted-other-speakers) from homes with two or more are welcome.
 

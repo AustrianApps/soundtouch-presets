@@ -175,6 +175,48 @@ def api(host, path, body=None):
         return r.read().decode("utf-8", "replace")
 
 
+def press(host, key):
+    for state in ("press", "release"):
+        api(host, "/key", '<key state="%s" sender="Gabbo">%s</key>' % (state, key))
+
+
+def playing_preset(host):
+    """Number of the preset that plays right now, or None."""
+    now = ET.fromstring(api(host, "/now_playing"))
+    item = now.find("ContentItem")
+    if item is None or now.findtext("playStatus") not in ("PLAY_STATE", "BUFFERING_STATE"):
+        return None
+    for p in ET.fromstring(api(host, "/presets")).findall("preset"):
+        stored = p.find("ContentItem")
+        if stored is not None and (stored.get("source"), stored.get("location")) == (item.get("source"), item.get("location")):
+            return int(p.get("id", "0")) or None
+    return None
+
+
+def toggle_preset(host, i):
+    """Plays preset i on the speaker, or stops it when it is what plays now. -> the preset that plays afterwards."""
+    if i not in range(1, 7):
+        raise ValueError("invalid preset number %r" % i)
+    if playing_preset(host) == i:
+        press(host, "PAUSE")
+        return None
+    if not any(p.get("id") == str(i) and p.find("ContentItem") is not None
+               for p in ET.fromstring(api(host, "/presets")).findall("preset")):
+        raise ValueError("preset %d is empty" % i)
+    press(host, "PRESET_%d" % i)
+    return i
+
+
+def get_volume(host):
+    return int(ET.fromstring(api(host, "/volume")).findtext("targetvolume") or 0)
+
+
+def set_volume(host, volume):
+    if volume not in range(0, 101):
+        raise ValueError("invalid volume %r" % volume)
+    api(host, "/volume", "<volume>%d</volume>" % volume)
+
+
 def decode_station(data):
     """base64 JSON from a preset location -> {name, streamUrl, imageUrl}."""
     data = urllib.parse.unquote(data)
@@ -566,7 +608,7 @@ def icon(size):
 
 ICONS = {"/icon-192.png": 192, "/icon-512.png": 512, "/apple-touch-icon.png": 180}
 MANIFEST = {"name": "SoundTouch presets", "short_name": "SoundTouch", "start_url": "/",
-            "display": "standalone", "background_color": "#141416", "theme_color": "#141416",
+            "display": "standalone", "background_color": "#163B50", "theme_color": "#163B50",
             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png",
                        "purpose": "any maskable"},
                       {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png",
@@ -754,6 +796,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise
             presets = get_presets(sp["host"])
         setup = setup_state(sp["host"])
+        try:
+            out["volume"] = get_volume(sp["host"])
+        except (OSError, ValueError, ET.ParseError):
+            out["volume"] = None
+        try:
+            out["playing"] = playing_preset(sp["host"])
+        except (OSError, ValueError, ET.ParseError):
+            out["playing"] = None
         out.update(id=sp["id"], speaker=sp["name"], type=sp["type"], host=sp["host"],
                    setup=setup["ok"], relay=setup["base"], presets=presets,
                    reached=reaches(sp["host"], setup["ours"]) if setup["ok"] else None)
@@ -842,6 +892,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, check_presets(sp["host"]) if sp else {})
             except Exception as e:
                 self.unreachable(e)
+        elif self.path.split("?")[0] == "/api/playing":
+            try:
+                sp = self.speaker()
+                self.reply(200, {"playing": playing_preset(sp["host"]) if sp else None})
+            except Exception as e:
+                self.unreachable(e)
         elif self.path.split("?")[0] == "/api/state":
             try:
                 self.reply(200, self.state())
@@ -855,7 +911,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.bose():
             return
         path = self.path.split("?")[0]
-        if path not in ("/api/setup", "/api/sync", "/api/catchup") and not path.startswith("/api/preset/"):
+        if path not in ("/api/setup", "/api/sync", "/api/catchup", "/api/volume") and not path.startswith(("/api/preset/", "/api/play/")):
             return self.reply(404, {"error": "not found"})
         try:
             sp = self.speaker()
@@ -868,6 +924,12 @@ class Handler(BaseHTTPRequestHandler):
                                "http://192.168.1.10:8423 (this machine's IP address and port), "
                                "and press the button again.")
                 return self.reply(200, {"rebooting": set_up(sp["host"], base)})
+            if path.startswith("/api/play/"):
+                return self.reply(200, {"playing": toggle_preset(sp["host"], int(path.rsplit("/", 1)[1]))})
+            if path == "/api/volume":
+                volume = json.loads(body).get("volume")
+                set_volume(sp["host"], volume)
+                return self.reply(200, {"volume": volume})
             global sync_on
             if path == "/api/sync" and "off" in self.query():
                 sync_on = False

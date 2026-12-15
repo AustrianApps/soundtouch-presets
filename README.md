@@ -41,65 +41,44 @@ Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wa
 
 ## Install
 
-1. Start the container. No settings are needed in most home networks:
+| Platform | How |
+| --- | --- |
+| **TrueNAS** (24.10+) | Apps → Discover Apps → ⋮ → **Install via YAML**, paste the [compose text](#docker-manually) |
+| **Synology** (DSM 7.2+) | Container Manager → Project → **Create**, paste the [compose text](#docker-manually). Or install the `.spk` from [Releases](https://github.com/AustrianApps/soundtouch-presets/releases) via Package Center → Manual Install |
+| **Home Assistant** | Settings → Apps → Install app → ⋮ → **Repositories**, add `https://github.com/AustrianApps/soundtouch-presets`, install **SoundTouch presets** |
+| **Unraid** | Docker → **Add Container**, repository `ghcr.io/austrianapps/soundtouch-presets:latest`, host port 8081 → container port 8080 ([template](packaging/unraid/soundtouch-presets.xml)) |
+| **Raspberry Pi / Linux** | `curl -fsSL https://get.docker.com \| sudo sh`, then [Docker manually](#docker-manually) |
+| **Windows** | Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), then [Docker manually](#docker-manually). Allow Docker through the firewall when asked |
 
-   ```yaml
-   services:
-     soundtouch-presets:
-       image: ghcr.io/austrianapps/soundtouch-presets:latest
-       container_name: soundtouch-presets
-       restart: unless-stopped
-       ports:
-         - "8081:8080"   # host:container, change only the first number if 8081 is taken
-   ```
+Then, on any platform:
 
-2. Open the page **by the IP address** of that machine, e.g. `http://192.168.1.10:8081`. Your speakers are found automatically.
-3. Press **Connect speaker**. The speaker restarts once, which takes about a minute.
-4. Tap a preset, pick a station, and press the matching button on the speaker.
+1. Open the page **by the IP address** of that machine, e.g. `http://192.168.1.10:8081` (not `localhost` or a host name). Your speakers are found automatically.
+2. Press **Connect speaker**. The speaker restarts once, which takes about a minute.
+3. Tap a preset, pick a station, and press the matching button on the speaker.
 
-With several speakers, switch between them in the menu (top right) and connect each one once.
+With several speakers, switch between them in the menu (top right) and connect each one once. The Synology package and the Home Assistant app are new and not yet confirmed on real devices.
 
-Use a version tag such as `:1.0.0` (or `:1` for the newest 1.x) instead of `:latest` if you prefer to decide yourself when to update. Versions and their changes are listed under [Releases](https://github.com/AustrianApps/soundtouch-presets/releases).
+### Docker manually
 
-### TrueNAS (24.10 or newer)
+Save this as `docker-compose.yml`. No settings are needed in most home networks:
 
-**Apps → Discover Apps → ⋮ → Install via YAML**, give it a name, paste the compose text from above, **Save**.
+```yaml
+services:
+  soundtouch-presets:
+    image: ghcr.io/austrianapps/soundtouch-presets:latest
+    container_name: soundtouch-presets
+    restart: unless-stopped
+    ports:
+      - "8081:8080"   # host:container, change only the first number if 8081 is taken
+```
 
-### Synology (DSM 7.2 or newer)
-
-Install **Container Manager** from the Package Center. Then **Container Manager → Project → Create**, pick a name and an existing folder (create one in File Station first), choose **Create docker-compose.yml**, paste the compose text, and finish the wizard.
-
-Alternatively, each [release](https://github.com/AustrianApps/soundtouch-presets/releases) has a Synology package (`.spk`, DSM 7.2.1 or newer) for **Package Center → Manual Install**. It is new and not yet confirmed on a real Synology.
-
-### Raspberry Pi (or any Linux machine)
+Start it in the same folder:
 
 ```bash
-curl -fsSL https://get.docker.com | sudo sh
-```
-
-Save the compose text as `docker-compose.yml`, then in the same folder:
-
-```bash
-sudo docker compose up -d
-```
-
-### Windows
-
-Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and enable **Settings → General → Start Docker Desktop when you sign in**. Save the compose text as `docker-compose.yml` in a folder, open a terminal in that folder and run:
-
-```
 docker compose up -d
 ```
 
-When Windows asks, allow Docker through the firewall for private networks: the speaker has to reach the PC. Open the page as `http://<the PC's IP address>:8081`, not as `localhost`. The PC has to be on whenever the preset buttons should work.
-
-### Home Assistant
-
-In Home Assistant: **Settings → Apps → Install app → ⋮ → Repositories**, add `https://github.com/AustrianApps/soundtouch-presets`, then install **SoundTouch presets** and start it. Open `http://<Home Assistant's IP address>:8081`. Not yet confirmed on a real Home Assistant.
-
-### Unraid
-
-**Docker → Add Container**, set Repository to `ghcr.io/austrianapps/soundtouch-presets:latest` and add a port mapping from host port 8081 to container port 8080. A ready-made template is in [`packaging/unraid/`](packaging/unraid/soundtouch-presets.xml).
+To decide yourself when to update, use a version tag such as `:1.1.0` (or `:1` for the newest 1.x) instead of `:latest`. Versions are listed under [Releases](https://github.com/AustrianApps/soundtouch-presets/releases).
 
 ## Settings
 

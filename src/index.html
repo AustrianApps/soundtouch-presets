@@ -509,7 +509,7 @@ $('installNo').onclick = () => { localStorage.installDismissed = 1; $('install')
 offerInstall();
 
 function load(scan) {
-  return call('/api/state' + (scan ? '?scan=1' : who()))
+  return call('/api/state' + who() + (scan ? (who() ? '&' : '?') + 'scan=1' : ''))
     .then(state => {
       // remembered so the next visit shows the keys at once, before the speaker has answered
       try { localStorage.state = JSON.stringify({ ...state, setup: undefined }); } catch {}

@@ -16,7 +16,7 @@
   <Icon>https://raw.githubusercontent.com/AustrianApps/soundtouch-presets/main/docs/icon.png</Icon>
   <ExtraParams/>
   <PostArgs/>
-  <Config Name="Web page port" Target="8080" Default="8081" Mode="tcp" Description="Port of the web page. The speaker uses it too, so it must be reachable in your home network." Type="Port" Display="always" Required="true" Mask="false">8081</Config>
+  <Config Name="Web page port" Target="8080" Default="8423" Mode="tcp" Description="Port of the web page. The speaker uses it too, so it must be reachable in your home network." Type="Port" Display="always" Required="true" Mask="false">8423</Config>
   <Config Name="Speaker address (optional)" Target="SPEAKER_HOST" Default="" Mode="" Description="Only if the speaker is not found automatically: its IP address." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Service address (optional)" Target="PUBLIC_URL" Default="" Mode="" Description="Only if connecting fails: http://[Unraid IP]:[port above]." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Country (optional)" Target="COUNTRY" Default="" Mode="" Description="Two-letter country code for the station picker's start page." Type="Variable" Display="advanced" Required="false" Mask="false"/>

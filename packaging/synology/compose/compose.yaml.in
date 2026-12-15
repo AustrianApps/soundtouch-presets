@@ -4,4 +4,4 @@ services:
     container_name: soundtouch-presets
     restart: unless-stopped
     ports:
-      - "8081:8080"
+      - "8423:8080"

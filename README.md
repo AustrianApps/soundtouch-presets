@@ -46,13 +46,13 @@ Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wa
 | **TrueNAS** (24.10+) | Apps → Discover Apps → ⋮ → **Install via YAML**, paste the [compose text](#docker-manually) |
 | **Synology** (DSM 7.2+) | Container Manager → Project → **Create**, paste the [compose text](#docker-manually). Or install the `soundtouch-presets-synology-….spk` from [Releases](https://github.com/AustrianApps/soundtouch-presets/releases) via Package Center → Manual Install |
 | **Home Assistant** | <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FAustrianApps%2Fsoundtouch-presets"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add repository to my Home Assistant" height="32"></a><br>Then install **SoundTouch presets**.<br>Or by hand: Settings → Apps → Install app → ⋮ → **Repositories**, add `https://github.com/AustrianApps/soundtouch-presets` |
-| **Unraid** | Docker → **Add Container**, repository `ghcr.io/austrianapps/soundtouch-presets:latest`, host port 8081 → container port 8080 ([template](packaging/unraid/soundtouch-presets.xml)) |
+| **Unraid** | Docker → **Add Container**, repository `ghcr.io/austrianapps/soundtouch-presets:latest`, host port 8423 → container port 8080 ([template](packaging/unraid/soundtouch-presets.xml)) |
 | **Raspberry Pi / Linux** | `curl -fsSL https://get.docker.com \| sudo sh`, then [Docker manually](#docker-manually) |
 | **Windows** | Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), then [Docker manually](#docker-manually). Allow Docker through the firewall when asked |
 
 Then, on any platform:
 
-1. Open the page **by the IP address** of that machine, e.g. `http://192.168.1.10:8081` (not `localhost` or a host name). Your speakers are found automatically.
+1. Open the page **by the IP address** of that machine, e.g. `http://192.168.1.10:8423` (not `localhost` or a host name). Your speakers are found automatically.
 2. Press **Connect speaker**. The speaker restarts once, which takes about a minute.
 3. Tap a preset, pick a station, and press the matching button on the speaker.
 
@@ -69,7 +69,7 @@ services:
     container_name: soundtouch-presets
     restart: unless-stopped
     ports:
-      - "8081:8080"   # host:container, change only the first number if 8081 is taken
+      - "8423:8080"   # host:container, change only the first number if 8423 is taken
 ```
 
 Start it in the same folder:
@@ -87,7 +87,7 @@ All optional.
 | Variable | Meaning |
 | --- | --- |
 | `SPEAKER_HOST` | IP address of the speaker, several separated by commas. Set it if the speaker is not found automatically, for example because it is in a different network than the machine running Docker. |
-| `PUBLIC_URL` | Address under which the **speaker** reaches this service: plain `http://`, an IP address and the host port, e.g. `http://192.168.1.10:8081`. Set it if you only open the page through an https reverse proxy; the speaker cannot use https. |
+| `PUBLIC_URL` | Address under which the **speaker** reaches this service: plain `http://`, an IP address and the host port, e.g. `http://192.168.1.10:8423`. Set it if you only open the page through an https reverse proxy; the speaker cannot use https. |
 | `COUNTRY` | Two-letter country code for the station picker's start page. Without it the browser's language decides. |
 
 [`docker-compose.yml`](docker-compose.yml) contains all three as comments.

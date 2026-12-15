@@ -672,7 +672,7 @@ class Handler(BaseHTTPRequestHandler):
                 base = self.base()
                 if not base:
                     raise ValueError("Open this page at its address in your home network, like "
-                                     "http://192.168.1.10:8081 (this machine's IP address and port), "
+                                     "http://192.168.1.10:8423 (this machine's IP address and port), "
                                      "and press the button again.")
                 return self.reply(200, {"rebooting": set_up(sp["host"], base)})
             save_preset(sp["host"], int(path.rsplit("/", 1)[1]), json.loads(body))

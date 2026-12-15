@@ -4,7 +4,7 @@
 #   feat:                     -> minor  (1.0.0 -> 1.1.0)
 #   type!: / BREAKING CHANGE  -> major  (1.0.0 -> 2.0.0)
 # Then it raises the version in the Home Assistant and TrueNAS files, tags X.Y.Z,
-# publishes the image as :X.Y.Z, :X.Y and :X, builds the Synology package and
+# publishes the image as :X.Y.Z, :X.Y, :X and :latest, builds the Synology package and
 # creates a GitHub release with the changelog.
 name: Release
 
@@ -57,7 +57,7 @@ jobs:
       - name: Images
         run: |
           docker buildx build --platform "$PLATFORMS" ${{ inputs.dry_run && ' ' || '--push' }} \
-            -t "$IMAGE:$VERSION" -t "$IMAGE:$VERSION_MINOR" -t "$IMAGE:$VERSION_MAJOR" .
+            -t "$IMAGE:$VERSION" -t "$IMAGE:$VERSION_MINOR" -t "$IMAGE:$VERSION_MAJOR" -t "$IMAGE:latest" .
 
       - name: Synology package
         run: sh ci/build-spk.sh "$VERSION"

@@ -1,4 +1,4 @@
-# Every push to main publishes the image as :latest and checks the install packages.
+# Every push to main publishes the image as :edge and checks the install packages. :latest follows releases.
 name: Build
 
 on:
@@ -24,7 +24,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - run: docker buildx build --platform "$PLATFORMS" --push -t "$IMAGE:latest" .
+      - run: docker buildx build --platform "$PLATFORMS" --push -t "$IMAGE:edge" .
 
   # install packages for other platforms: files are well-formed, the Synology package builds
   packages:

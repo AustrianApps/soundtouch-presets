@@ -60,7 +60,7 @@ Tested with a SoundTouch Portable on firmware 27.0.6. Other SoundTouch models us
 3. Open `http://<docker machine's IP>:8080` in a browser and press **Connect speaker**. The speaker restarts once, which takes about a minute.
 4. Tap a preset, pick a station, and press the matching button on the speaker.
 
-Use a version tag such as `:1.0.0` instead of `:latest` if you prefer to decide yourself when to update.
+Use a version tag such as `:1.0.0` (or `:1` for the newest 1.x) instead of `:latest` if you prefer to decide yourself when to update. Versions and their changes are listed under [Releases](https://gitlab.com/didldum/soundtouch-presets/-/releases).
 
 ### TrueNAS (24.10 or newer)
 

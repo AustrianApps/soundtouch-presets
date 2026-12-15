@@ -92,8 +92,8 @@
   #menuButton svg, #menu svg { display: block; width: 24px; height: 24px; fill: currentColor; }
   #menu { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 44px); right: max(8px, env(safe-area-inset-right));
           min-width: 170px; padding: 6px 0; border-radius: 8px; background: Canvas; border: 1px solid var(--line); box-shadow: 0 4px 16px #0004; }
-  #menu button { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; background: transparent; text-align: left; }
-  #menu button:hover, #menu button:focus-visible { background: #8883; outline: 0; }
+  #menu button, #menu a { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; background: transparent; text-align: left; color: inherit; text-decoration: none; }
+  #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: #8883; outline: 0; }
   #qr { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
         background: Canvas; color: CanvasText; box-shadow: 0 8px 32px #0006; }
   #qr::backdrop { background: #0008; }
@@ -131,6 +131,10 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zM3 21h8v-8H3v8zm2-6h4v4H5v-4zM13 3v8h8V3h-8zm6 6h-4V5h4v4zM19 19h2v2h-2zM13 13h2v2h-2zM15 15h2v2h-2zM13 17h2v2h-2zM15 19h2v2h-2zM17 17h2v2h-2zM17 13h2v2h-2zM19 15h2v2h-2z"/></svg>
     QR Code
   </button>
+  <a role="menuitem" href="https://gitlab.com/didldum/soundtouch-presets" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
+    Help
+  </a>
 </div>
 
 <dialog id="qr" aria-labelledby="qrTitle">

@@ -51,7 +51,7 @@
   .presets.loading .label { visibility: hidden; }
   @keyframes pulse { from { opacity: 1; } to { opacity: .45; } }
   .preset.broken img { filter: grayscale(1) brightness(.4); }
-  .preset.broken .art::after { content: "Offline"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  .preset.broken .art::after { content: var(--offline, "Offline"); position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
                                background: #dc2626; color: #fff; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
 
   #install { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 430px; margin: 0 auto; gap: 10px; align-items: center;
@@ -136,33 +136,33 @@
   <p id="status"></p>
 </main>
 
-<button id="menuButton" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">
+<button id="menuButton" data-t-label="menu" aria-haspopup="menu" aria-expanded="false">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
 </button>
 <div id="menu" role="menu" hidden>
   <div id="speakerList"></div>
   <button role="menuitem" id="menuQr">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zM3 21h8v-8H3v8zm2-6h4v4H5v-4zM13 3v8h8V3h-8zm6 6h-4V5h4v4zM19 19h2v2h-2zM13 13h2v2h-2zM15 15h2v2h-2zM13 17h2v2h-2zM15 19h2v2h-2zM17 17h2v2h-2zM17 13h2v2h-2zM19 15h2v2h-2z"/></svg>
-    QR Code
+    <span data-t="qrCode"></span>
   </button>
   <a role="menuitem" href="https://github.com/AustrianApps/soundtouch-presets" target="_blank" rel="noopener">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
-    Help
+    <span data-t="help"></span>
   </a>
 </div>
 
 <dialog id="qr" aria-labelledby="qrTitle">
-  <h2 id="qrTitle">Scan to open this page</h2>
+  <h2 id="qrTitle" data-t="qrTitle"></h2>
   <div id="qrCode"></div>
   <p id="qrUrl"></p>
-  <button class="plain" id="qrPrint">Print</button>
-  <button class="plain" id="qrClose">Close</button>
+  <button class="plain" id="qrPrint" data-t="print"></button>
+  <button class="plain" id="qrClose" data-t="close"></button>
 </dialog>
 
 <dialog id="sync" aria-labelledby="syncTitle">
-  <h2 id="syncTitle">Sync presets</h2>
+  <h2 id="syncTitle" data-t="syncTitle"></h2>
   <p id="syncText"></p>
-  <button class="plain" id="syncOk">OK</button>
+  <button class="plain" id="syncOk" data-t="ok"></button>
 </dialog>
 
 <section id="sheet">
@@ -170,15 +170,14 @@
     <svg id="scissors" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.64 7.64c.23-.5.36-1.05.36-1.64 0-2.21-1.79-4-4-4S2 3.79 2 6s1.79 4 4 4c.59 0 1.14-.13 1.64-.36L10 12l-2.36 2.36C7.14 14.13 6.59 14 6 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4c0-.59-.13-1.14-.36-1.64L12 14l7 7h3v-1L9.64 7.64zM6 8c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm0 12c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm6-7.5c-.28 0-.5-.22-.5-.5s.22-.5.5-.5.5.22.5.5-.22.5-.5.5zM19 3l-6 6 2 2 7-7V3h-3z"/></svg>
     <div id="sheetCode"></div>
   </div>
-  <p>Cut along the dotted line and stick this QR code on your speaker, so everyone at home can easily change the presets.
-    Keep the white border around the code, it does not scan without it.</p>
+  <p data-t="sheetText"></p>
   <p><small id="sheetUrl"></small></p>
 </section>
 
 <div id="install" hidden>
   <span id="installText"></span>
-  <button class="plain" id="installYes">Install</button>
-  <button class="plain" id="installNo" aria-label="Dismiss">✕</button>
+  <button class="plain" id="installYes" data-t="install"></button>
+  <button class="plain" id="installNo" data-t-label="dismiss">✕</button>
 </div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="bezel" clipPathUnits="objectBoundingBox"><path d="M0.015,0.16 Q0.015,0.09 0.05,0.085 Q0.5,0.005 0.95,0.085 Q0.985,0.09 0.985,0.16 L0.985,0.84 Q0.985,0.91 0.95,0.915 Q0.5,0.995 0.05,0.915 Q0.015,0.91 0.015,0.84 Z"/></clipPath></svg>
@@ -186,24 +185,41 @@
 <dialog id="picker">
   <div class="bar">
     <h2 id="pickerTitle"></h2>
-    <input id="q" type="search" placeholder="Search radio stations…" autocomplete="off" aria-label="Search radio stations">
-    <button class="plain" id="close">Close</button>
+    <input id="q" type="search" data-t-placeholder="searchStations" autocomplete="off" data-t-label="searchStations">
+    <button class="plain" id="close" data-t="close"></button>
   </div>
   <div class="body">
     <p id="hint"></p>
     <div class="cards" id="cards"></div>
   </div>
   <form class="custom" id="custom">
-    <span>Custom stream:</span>
-    <input id="cName" placeholder="Name" maxlength="60" aria-label="Custom station name">
-    <input id="cUrl" type="url" placeholder="http://… stream URL" required aria-label="Custom stream URL">
-    <button class="plain">Use URL</button>
-    <button class="plain danger" type="button" id="clear">Clear preset</button>
+    <span data-t="customStream"></span>
+    <input id="cName" data-t-placeholder="name" maxlength="60" data-t-label="customName">
+    <input id="cUrl" type="url" data-t-placeholder="streamUrl" required data-t-label="customUrl">
+    <button class="plain" data-t="useUrl"></button>
+    <button class="plain danger" type="button" id="clear" data-t="clearPreset"></button>
   </form>
 </dialog>
 
 <script>
 const $ = id => document.getElementById(id);
+
+// texts: src/i18n/en.json is the source, the other languages are translated from it at each release
+const STRINGS = "__I18N__";
+// the first of the browser's languages, in the user's order, that has a translation; English otherwise
+const lang = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''])
+  .map(l => l.toLowerCase().split('-')[0]).find(l => STRINGS.hasOwnProperty(l)) || 'en';
+const TEXT = { ...STRINGS.en, ...STRINGS[lang] };
+const t = (key, vars = {}) => (TEXT[key] ?? key).replace(/\{(\w+)\}/g, (all, name) => vars[name] ?? all);
+const plural = new Intl.PluralRules(lang);
+const tn = (key, n, vars) => t(TEXT[`${key}.${plural.select(n)}`] ? `${key}.${plural.select(n)}` : `${key}.other`, { n, ...vars });
+document.documentElement.lang = lang;
+document.documentElement.style.setProperty('--offline', JSON.stringify(t('offline')));
+document.title = t('title');
+for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+for (const e of document.querySelectorAll('[data-t-placeholder]')) e.placeholder = t(e.dataset.tPlaceholder);
+for (const e of document.querySelectorAll('[data-t-label]')) e.ariaLabel = t(e.dataset.tLabel);
+
 let country = (navigator.languages || [navigator.language]).map(l => (l.split('-')[1] || '').toUpperCase())
   .find(r => r.length === 2) || '';
 let presets = [], editing = null, timer, seq = 0, health = {}, speakers = [], speaker = localStorage.speaker || '', sync = localStorage.sync === '1';
@@ -242,7 +258,7 @@ function render(state) {
   if (state.speakers) {
     speakers = state.speakers;
     speaker = state.id || '';
-    document.title = state.speaker ? `${state.speaker} – SoundTouch presets` : 'SoundTouch presets';
+    document.title = state.speaker ? t('titleSpeaker', { speaker: state.speaker }) : t('title');
     // always shown, but with a single speaker there is nothing to switch or sync
     $('speakerList').replaceChildren(...speakers.map(sp => {
       const item = el('button');
@@ -255,37 +271,37 @@ function render(state) {
       return item;
     }), syncItem(), el('hr'));
     if (!speakers.length) {
-      const again = el('button', 'plain', 'Search again');
-      again.onclick = () => { $('status').textContent = 'Searching…'; load(true); };
-      $('status').append('No SoundTouch speaker found in this network. Is it switched on and in the same Wi-Fi? ', again);
+      const again = el('button', 'plain', t('searchAgain'));
+      again.onclick = () => { $('status').textContent = t('searching'); load(true); };
+      $('status').append(t('noSpeaker') + ' ', again);
     }
   }
   $('presets').hidden = !presets.length;
   $('presets').classList.toggle('loading', !!state.loading);
-  if (state.loading) $('status').textContent = 'Looking for your speaker…';
+  if (state.loading) $('status').textContent = t('looking');
   if (state.setup === false) {
-    const go = el('button', 'plain', 'Connect speaker');
+    const go = el('button', 'plain', t('connectSpeaker'));
     go.onclick = setup;
-    $('status').append('The speaker does not look up its stations here yet. ', go);
+    $('status').append(t('notSetUp') + ' ', go);
   }
-  if (state.syncedFrom) $('status').textContent = `Synced from ${state.syncedFrom}.`;
+  if (state.syncedFrom) $('status').textContent = t('syncedFrom', { name: state.syncedFrom });
   if (state.syncFailed && state.syncFailed.length) {
     $('status').className = 'error';
-    $('status').textContent = 'Not stored on: ' + state.syncFailed.join(', ') + '. Is it switched on?';
+    $('status').textContent = t('notStoredOn', { names: state.syncFailed.join(', ') });
   }
   $('presets').replaceChildren(...presets.map(p => {
     const tile = el('button', 'preset');
-    tile.ariaLabel = `Change preset ${p.id}: ${p.name || 'empty'}`;
+    tile.ariaLabel = t('changePreset', { id: p.id, name: p.name || t('empty') });
     tile.onclick = () => openPicker(p);
     const box = art(p.image, p.name);
     box.append(el('span', 'num', p.id));
-    tile.append(box, el('div', 'label' + (p.name ? '' : ' empty'), p.name || 'Empty'));
-    tile.title = p.other ? `${p.name} (${p.other.toLowerCase()}, not a radio preset)` : p.name;
+    tile.append(box, el('div', 'label' + (p.name ? '' : ' empty'), p.name || t('empty')));
+    tile.title = p.other ? t('otherSource', { name: p.name, source: p.other.toLowerCase() }) : p.name;
     const h = health[p.id];
     if (h && h.url === p.url && h.error) {
       tile.classList.add('broken');
-      tile.title = `${p.name} is offline: ${h.error}`;
-      tile.ariaLabel += ' (offline)';
+      tile.title = t('isOffline', { name: p.name, error: h.error });
+      tile.ariaLabel += ` (${t('offline')})`;
     }
     return tile;
   }));
@@ -298,28 +314,28 @@ async function check() {
 
 // one-time: the speaker is told to ask this service for its stations, then restarts
 async function setup() {
-  $('status').textContent = 'Connecting…';
+  $('status').textContent = t('connecting');
   try {
     await call('/api/setup' + who(), { method: 'POST' });
-    $('status').textContent = 'The speaker is restarting, this takes about a minute…';
+    $('status').textContent = t('restarting');
     for (let i = 0; i < 40; i++) {
       await new Promise(r => setTimeout(r, 5000));
       try { const state = await call('/api/state' + who()); if (state.setup) return render(state); } catch {}
     }
-    throw new Error('The speaker did not come back. Reload the page to check again.');
+    throw new Error(t('notBack'));
   } catch (err) { $('status').className = 'error'; $('status').textContent = err.message; }
 }
 
 async function call(url, options) {
   const res = await fetch(url, options);
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw new Error(TEXT[`err.${data.code}`] ? t(`err.${data.code}`, data) : data.error || res.statusText);
   return data;
 }
 
 function openPicker(p) {
   editing = p;
-  $('pickerTitle').textContent = `Preset ${p.id}`;
+  $('pickerTitle').textContent = t('preset', { id: p.id });
   $('q').value = '';
   $('cName').value = p.url ? p.name : '';
   $('cUrl').value = p.url;
@@ -333,7 +349,7 @@ async function search() {
   const q = $('q').value.trim(), mine = ++seq;
   const hint = $('hint');
   hint.className = '';
-  hint.textContent = 'Loading…';
+  hint.textContent = t('loading');
   let found;
   try {
     found = await call(`/api/search?q=${encodeURIComponent(q)}&country=${country}`);
@@ -342,8 +358,8 @@ async function search() {
     return;
   }
   if (mine !== seq) return;
-  hint.textContent = q ? `${found.length} result${found.length === 1 ? '' : 's'} for “${q}”`
-    : country ? `Most popular stations in ${country}` : 'Most popular stations';
+  hint.textContent = q ? tn('results', found.length, { q })
+    : country ? t('popularIn', { country }) : t('popular');
   $('cards').replaceChildren(...found.map(s => {
     const card = el('button', 'card');
     card.type = 'button';
@@ -362,7 +378,7 @@ async function search() {
 async function store(preset) {
   const hint = $('hint');
   hint.className = '';
-  hint.textContent = 'Saving…';
+  hint.textContent = t('saving');
   try {
     const state = await call(`/api/preset/${editing.id}${who()}${syncing() ? (who() ? '&' : '?') + 'sync=1' : ''}`, { method: 'POST', body: JSON.stringify(preset) });
     render(state);
@@ -387,7 +403,7 @@ function qrMatrix(text) {
   const bytes = [...new TextEncoder().encode(text)];
   const DATA = [19, 34, 55, 80, 108], EC = [7, 10, 15, 20, 26];
   const v = DATA.findIndex(n => bytes.length <= n - 2) + 1;
-  if (!v) throw new Error('Address too long for a QR code');
+  if (!v) throw new Error(t('qrTooLong'));
   const size = 17 + 4 * v, total = DATA[v - 1], ecLen = EC[v - 1];
 
   const bits = [];
@@ -490,8 +506,8 @@ function syncItem() {
   item.setAttribute('role', 'menuitemcheckbox');
   item.ariaChecked = syncing();
   item.disabled = speakers.length < 2;
-  item.append(el('span', 'switch'), `Sync presets (${speakers.length} ${speakers.length === 1 ? 'device' : 'devices'})`);
-  item.title = 'Store every change on all speakers';
+  item.append(el('span', 'switch'), tn('syncItem', speakers.length));
+  item.title = t('syncHint');
   item.onclick = e => {
     e.stopPropagation();  // the menu stays open, so the switch is seen changing
     localStorage.sync = (sync = !sync) ? '1' : '';
@@ -506,15 +522,15 @@ $('syncOk').onclick = () => $('sync').close();
 // switching sync on copies the shown speaker's presets to all others at once
 async function syncAll() {
   const n = speakers.length;
-  $('syncText').textContent = 'Syncing…';
+  $('syncText').textContent = t('syncing');
   $('syncOk').disabled = true;
   $('sync').showModal();
   try {
     const state = await call('/api/sync' + who(), { method: 'POST' });
     render(state);
     $('syncText').textContent = state.syncFailed.length
-      ? `Not synced to: ${state.syncFailed.join(', ')}. Is it switched on? Changes will now be stored on all ${n} speakers.`
-      : `Synced, and changes will now be stored on all ${n} speakers.`;
+      ? t('syncPartly', { names: state.syncFailed.join(', '), n })
+      : t('syncDone', { n });
   } catch (err) { $('syncText').textContent = err.message; }
   $('syncOk').disabled = false;
 }
@@ -522,7 +538,7 @@ async function syncAll() {
 function showQr(url) {
   const m = qrMatrix(url), n = m.length + 8;  // 4 modules of quiet zone on each side
   const path = m.map((row, y) => row.map((on, x) => on ? `M${x + 4},${y + 4}h1v1h-1z` : '').join('')).join('');
-  $('qrCode').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="QR code">` +
+  $('qrCode').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="${t('qrAria')}">` +
     `<rect width="${n}" height="${n}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
   $('sheetCode').innerHTML = $('qrCode').innerHTML;
   $('qrUrl').textContent = $('sheetUrl').textContent = url;
@@ -544,9 +560,7 @@ function offerInstall() {
   if (standalone || localStorage.installDismissed) return;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (!installEvent && !matchMedia('(pointer: coarse)').matches) return;
-  $('installText').textContent = installEvent ? 'Add SoundTouch presets to your home screen'
-    : ios ? 'Add to home screen: tap Share, then “Add to Home Screen”'
-    : 'Add to home screen: open the browser menu ⋮, then “Add to Home screen”';
+  $('installText').textContent = installEvent ? t('installPrompt') : t(ios ? 'installIos' : 'installOther');
   $('installYes').hidden = !installEvent;
   $('install').hidden = false;
 }

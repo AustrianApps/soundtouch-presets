@@ -43,6 +43,8 @@ INSTANCE = os.urandom(8).hex()
 COUNTRY = os.environ.get("COUNTRY", "").strip().upper()[:2]
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+LANGUAGES = ("en", "de", "es", "fr")  # i18n/en.json is written by hand, the others are translated from it
+
 REGISTRY = "/bmx/registry/v1/services"
 # Path of Bose's adapter for custom stations; relative preset locations resolve against it.
 ORION = "/core02/svc-bmx-adapter-orion/prod/orion"
@@ -53,6 +55,26 @@ LEGACY = "stremote://radio?url="
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+class Told(ValueError):
+    """An error the page has a text for in every language (i18n key err.<code>)."""
+    def __init__(self, code, text):
+        super().__init__(text)
+        self.code = code
+
+
+def page():
+    """index.html with the texts of all languages built in; the browser picks one."""
+    texts = {}
+    for lang in LANGUAGES:
+        try:
+            with open(os.path.join(HERE, "i18n", lang + ".json"), encoding="utf-8") as f:
+                texts[lang] = json.load(f)
+        except (OSError, ValueError) as e:
+            log("no texts for", lang, "-", e)
+    with open(os.path.join(HERE, "index.html"), encoding="utf-8") as f:
+        return f.read().replace('"__I18N__"', json.dumps(texts, ensure_ascii=False).replace("</", "<\\/")).encode()
 
 
 # ---------- finding speakers ----------
@@ -214,7 +236,7 @@ def save_preset(host, i, wanted):
                 break
         return
     if not url.lower().startswith(("http://", "https://")):
-        raise ValueError("Stream URL must start with http:// or https://")
+        raise Told("streamUrl", "Stream URL must start with http:// or https://")
     if not image.lower().startswith(("http://", "https://")):
         image = ""
     store_preset(host, i, name or "Preset %d" % i, url, image)
@@ -582,6 +604,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def unreachable(self, e):
+        self.reply(502, {"error": "Speaker not reachable: %s" % e, "code": "unreachable", "detail": str(e)})
+
     def query(self):
         return urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
 
@@ -692,8 +717,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.bose():
             return
         if self.path in ("/", "/index.html"):
-            with open(os.path.join(HERE, "index.html"), "rb") as f:
-                self.reply(200, f.read(), "text/html; charset=utf-8")
+            self.reply(200, page(), "text/html; charset=utf-8")
         elif self.path.startswith("/api/search?"):
             args = urllib.parse.parse_qs(self.path.split("?", 1)[1])
             q = args.get("q", [""])[0].strip()
@@ -701,7 +725,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self.reply(200, search_stations(q, country))
             except Exception as e:
-                self.reply(502, {"error": "Station search failed: %s" % e})
+                self.reply(502, {"error": "Station search failed: %s" % e, "code": "search", "detail": str(e)})
         elif self.path == "/manifest.webmanifest":
             self.reply(200, json.dumps(MANIFEST).encode(), "application/manifest+json")
         elif self.path in ICONS:
@@ -713,12 +737,12 @@ class Handler(BaseHTTPRequestHandler):
                 sp = self.speaker()
                 self.reply(200, check_presets(sp["host"]) if sp else {})
             except Exception as e:
-                self.reply(502, {"error": "Speaker not reachable: %s" % e})
+                self.unreachable(e)
         elif self.path.split("?")[0] == "/api/state":
             try:
                 self.reply(200, self.state())
             except Exception as e:
-                self.reply(502, {"error": "Speaker not reachable: %s" % e})
+                self.unreachable(e)
         else:
             self.reply(404, {"error": "not found"})
 
@@ -736,9 +760,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/setup":
                 base = self.base()
                 if not base:
-                    raise ValueError("Open this page at its address in your home network, like "
-                                     "http://192.168.1.10:8423 (this machine's IP address and port), "
-                                     "and press the button again.")
+                    raise Told("address", "Open this page at its address in your home network, like "
+                               "http://192.168.1.10:8423 (this machine's IP address and port), "
+                               "and press the button again.")
                 return self.reply(200, {"rebooting": set_up(sp["host"], base)})
             if path == "/api/catchup":
                 source, failed = catch_up()
@@ -750,9 +774,9 @@ class Handler(BaseHTTPRequestHandler):
             failed = sync_preset(sp["host"], i, wanted) if "sync" in self.query() else []
             self.reply(200, dict(self.state(), syncFailed=failed))
         except ValueError as e:
-            self.reply(400, {"error": str(e)})
+            self.reply(400, {"error": str(e), "code": getattr(e, "code", "")})
         except Exception as e:
-            self.reply(502, {"error": "Speaker not reachable: %s" % e})
+            self.unreachable(e)
 
 
 if __name__ == "__main__":

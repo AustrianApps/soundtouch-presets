@@ -32,6 +32,7 @@
   "looking": "Suche deinen Lautsprecher…",
   "connectSpeaker": "Lautsprecher verbinden",
   "notSetUp": "Der Lautsprecher fragt seine Sender noch nicht hier ab.",
+  "notReached": "Der Lautsprecher erreicht diesen Dienst unter {url} nicht. Prüfe, ob das noch die Adresse dieses Geräts ist und keine Firewall dazwischen liegt.",
   "connecting": "Verbinde…",
   "restarting": "Der Lautsprecher startet neu, das dauert etwa eine Minute…",
   "notBack": "Der Lautsprecher hat sich nicht zurückgemeldet. Lade die Seite neu, um es erneut zu prüfen.",

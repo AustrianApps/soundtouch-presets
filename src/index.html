@@ -292,6 +292,12 @@ function render(state) {
     go.onclick = setup;
     $('status').append(t('notSetUp') + ' ', go);
   }
+  if (state.setup && state.reached === false) {
+    const go = el('button', 'plain', t('connectSpeaker'));
+    go.onclick = setup;
+    $('status').className = 'error';
+    $('status').append(t('notReached', { url: state.relay }) + ' ', go);
+  }
   if (state.syncedFrom) $('status').textContent = t('syncedFrom', { name: state.syncedFrom });
   if (state.syncFailed && state.syncFailed.length) {
     $('status').className = 'error';
@@ -324,11 +330,11 @@ async function check() {
 async function setup() {
   $('status').textContent = t('connecting');
   try {
-    await call('/api/setup' + who(), { method: 'POST' });
+    const { rebooting } = await call('/api/setup' + who(), { method: 'POST' });
     $('status').textContent = t('restarting');
     for (let i = 0; i < 40; i++) {
       await new Promise(r => setTimeout(r, 5000));
-      try { const state = await call('/api/state' + who()); if (state.setup) return render(state); } catch {}
+      try { const state = await call('/api/state' + who()); if (state.setup && (!rebooting || state.reached != null)) return render(state); } catch {}
     }
     throw new Error(t('notBack'));
   } catch (err) { $('status').className = 'error'; $('status').textContent = err.message; }

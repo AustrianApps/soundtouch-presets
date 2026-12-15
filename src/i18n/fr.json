@@ -32,6 +32,7 @@
   "looking": "Recherche de votre enceinte…",
   "connectSpeaker": "Connecter l’enceinte",
   "notSetUp": "L’enceinte ne recherche pas encore ses stations ici.",
+  "notReached": "L’enceinte n’obtient pas de réponse de ce service à l’adresse {url}. Vérifiez que c’est toujours l’adresse de cette machine et qu’aucun pare-feu ne bloque la connexion.",
   "connecting": "Connexion…",
   "restarting": "L’enceinte redémarre, cela prend environ une minute…",
   "notBack": "L’enceinte n’a pas répondu. Rechargez la page pour vérifier à nouveau.",

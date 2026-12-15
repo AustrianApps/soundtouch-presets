@@ -32,6 +32,7 @@
   "looking": "Buscando tu altavoz…",
   "connectSpeaker": "Conectar altavoz",
   "notSetUp": "El altavoz todavía no consulta sus emisoras aquí.",
+  "notReached": "El altavoz no recibe respuesta de este servicio en {url}. Comprueba que esa sigue siendo la dirección de este equipo y que ningún cortafuegos lo impide.",
   "connecting": "Conectando…",
   "restarting": "El altavoz se está reiniciando, tarda aproximadamente un minuto…",
   "notBack": "El altavoz no ha vuelto a responder. Recarga la página para comprobarlo de nuevo.",

@@ -32,6 +32,7 @@
   "looking": "Looking for your speaker…",
   "connectSpeaker": "Connect speaker",
   "notSetUp": "The speaker does not look up its stations here yet.",
+  "notReached": "The speaker gets no answer from this service at {url}. Check that this is still this machine's address and that no firewall is in the way.",
   "connecting": "Connecting…",
   "restarting": "The speaker is restarting, this takes about a minute…",
   "notBack": "The speaker did not come back. Reload the page to check again.",

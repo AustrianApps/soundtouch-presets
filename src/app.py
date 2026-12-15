@@ -376,7 +376,10 @@ def is_ours(base):
         return None
 
 
-setup_cache = {}  # host -> {"at", "ok", "base"}
+setup_cache = {}  # host -> {"at", "ok", "base", "ours"}
+STARTED = time.time()
+heard = {}     # address -> when a request of a speaker last arrived from it
+rebooted = {}  # speaker address -> when "Connect speaker" last restarted it
 
 
 def setup_state(host):
@@ -388,14 +391,28 @@ def setup_state(host):
         url = speaker_config(host).get("bmxRegistryUrl", "")
     except Exception as e:
         log("could not read the speaker's configuration:", e)
-        return cached or {"at": 0.0, "ok": False, "base": ""}
+        return cached or {"at": 0.0, "ok": False, "base": "", "ours": None}
     base = url[:-len(REGISTRY)] if url.startswith("http://") and url.endswith(REGISTRY) else ""
-    if PUBLIC_URL:
-        ok = base == PUBLIC_URL
-    else:
-        ok = bool(base) and is_ours(base) is not False
-    setup_cache[host] = {"at": time.time(), "ok": ok, "base": base if ok else ""}
+    ours = is_ours(base) if base else False
+    ok = base == PUBLIC_URL if PUBLIC_URL else ours is not False
+    setup_cache[host] = {"at": time.time(), "ok": ok, "base": base if ok else "", "ours": ours}
     return setup_cache[host]
+
+
+def reaches(host, ours):
+    """Do the speaker's requests arrive here? None while that cannot be told.
+
+    ours: whether the address the speaker uses answers from here (is_ours).
+    """
+    # behind address translation (Docker Desktop) every speaker has the same, unknown address
+    known = {sp["host"] for sp in speakers.values()}
+    last = max([at for addr, at in heard.items() if addr == host or addr not in known], default=0)
+    now, since = time.time(), rebooted.get(host, 0)
+    if last < since:  # it asks for the registry when it starts
+        return False if now - since > 180 else None
+    if ours is None and now - max(last, STARTED) > 3900:  # and again every hour (askAgainAfter)
+        return False
+    return True if last else None
 
 
 def set_up(host, base):
@@ -422,6 +439,7 @@ def set_up(host, base):
         console(host, "sys reboot")
     except OSError:
         pass
+    rebooted[host] = time.time()
     setup_cache.pop(host, None)
     return True
 
@@ -678,7 +696,8 @@ class Handler(BaseHTTPRequestHandler):
             presets = get_presets(sp["host"])
         setup = setup_state(sp["host"])
         out.update(id=sp["id"], speaker=sp["name"], type=sp["type"], host=sp["host"],
-                   setup=setup["ok"], relay=setup["base"], presets=presets)
+                   setup=setup["ok"], relay=setup["base"], presets=presets,
+                   reached=reaches(sp["host"], setup["ours"]) if setup["ok"] else None)
         return out
 
     def relay(self, head_only=False):
@@ -734,6 +753,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"status": "ok"})  # now-playing and playback reports
         else:
             return False
+        heard[self.client()] = time.time()
         return True
 
     def do_GET(self):

@@ -58,15 +58,15 @@ Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wa
 
 ## Install
 
-| Platform | From the app store | Manually |
+| Platform | From the app store | Description |
 | --- | --- | --- |
 | **TrueNAS** (24.10+) | – | Apps → Discover Apps → ⋮ → **Install via YAML**, paste the [compose text](#docker-manually) |
 | **Synology** (DSM 7.2+) | – | Container Manager → Project → **Create**, paste the [compose text](#docker-manually). Or install the `soundtouch-presets-synology-….spk` from [Releases](https://github.com/AustrianApps/soundtouch-presets/releases) via Package Center → Manual Install |
 | **Home Assistant** | <a href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=a33a141b_soundtouch_presets&repository_url=https%3A%2F%2Fgithub.com%2FAustrianApps%2Fsoundtouch-presets"><img src="https://my.home-assistant.io/badges/supervisor_addon.svg" alt="Open SoundTouch presets in my Home Assistant" height="32"></a> | Settings → Apps → Install app → ⋮ → **Repositories**, add `https://github.com/AustrianApps/soundtouch-presets`, install **SoundTouch presets** |
 | **Unraid** | <a href="https://ca.unraid.net/apps/soundtouch-presets-1w8tuln14gywrz"><img src="https://img.shields.io/badge/Unraid-Community%20Apps-F15A2C?style=for-the-badge&logo=unraid&logoColor=white" alt="Open in the Unraid Community App Store" height="32"></a> | Docker → **Add Container**, repository `ghcr.io/austrianapps/soundtouch-presets:latest`, host port 8423 → container port 8080 ([template](packaging/unraid/soundtouch-presets.xml)) |
-| **Ubuntu** | <a href="https://snapcraft.io/soundtouch-presets"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="40"></a><br>or `sudo snap install soundtouch-presets` | [apt source](#apt-source) |
-| **Raspberry Pi OS / Debian** | – | `curl -fsSL https://austrianapps.github.io/soundtouch-presets/install.sh \| sudo sh`, which adds the [apt source](#apt-source) and installs the package |
-| **Other Linux** | – | With apt (Linux Mint and other Debian-based systems): the [apt source](#apt-source). Otherwise `curl -fsSL https://get.docker.com \| sudo sh`, then [Docker manually](#docker-manually) |
+| **Ubuntu** | <a href="https://snapcraft.io/soundtouch-presets"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="40"></a> | `sudo snap install soundtouch-presets` |
+| **Linux** (Debian, Raspberry Pi) | – | `curl -fsSL https://austrianapps.github.io/soundtouch-presets/install.sh \| sudo sh`, which adds the [apt source](#apt-source) and installs the package |
+| **Docker** | – | Save the [compose text](#docker-manually) as `docker-compose.yml` and run `docker compose up -d` in that folder |
 | **Windows** | – | Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), then [Docker manually](#docker-manually). Allow Docker through the firewall when asked |
 
 Then, on any platform:

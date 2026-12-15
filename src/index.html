@@ -496,7 +496,7 @@ function syncItem() {
     render({});
     if (!sync) return;
     const name = (speakers.find(sp => sp.id === speaker) || {}).name || 'this speaker';
-    $('syncText').textContent = `Changes are now stored on all speakers. Copy the presets of ${name} to the others now?`;
+    $('syncText').textContent = `Changes are now stored on all ${speakers.length} speakers. Copy the presets of ${name} to the others now?`;
     $('sync').showModal();
   };
   return item;

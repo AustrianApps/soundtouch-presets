@@ -128,9 +128,10 @@ homeassistant:
   allow_failure: true
   script:
     - apk add --no-cache git
-    - sed -i "s/^version:.*/version: \"$VERSION\"/" homeassistant/config.yaml
-    - sed -i "s/^app_version:.*/app_version: $VERSION/" packaging/truenas/app.yaml
-    - sed -i "s/^    tag:.*/    tag: \"$VERSION\"/" packaging/truenas/ix_values.yaml
-    - git diff --quiet && exit 0
-    - git -c user.name="Release pipeline" -c user.email="noreply@gitlab.com" commit -am "chore: packages for $VERSION [skip ci]"
-    - git push "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "HEAD:$CI_DEFAULT_BRANCH"
+    - |
+      sed -i "s/^version:.*/version: \"$VERSION\"/" homeassistant/config.yaml
+      sed -i "s/^app_version:.*/app_version: $VERSION/" packaging/truenas/app.yaml
+      sed -i "s/^    tag:.*/    tag: \"$VERSION\"/" packaging/truenas/ix_values.yaml
+      if git diff --quiet; then echo "already at $VERSION"; exit 0; fi
+      git -c user.name="Release pipeline" -c user.email="noreply@gitlab.com" commit -am "chore: packages for $VERSION [skip ci]"
+      git push "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "HEAD:$CI_DEFAULT_BRANCH"

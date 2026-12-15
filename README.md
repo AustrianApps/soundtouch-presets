@@ -60,7 +60,7 @@ Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wa
 
 | Platform | From the app store | Description |
 | --- | --- | --- |
-| **TrueNAS** (24.10+) | <picture><img src="https://img.shields.io/badge/TrueNAS-Apps-0095D5?style=for-the-badge&logo=truenas&logoColor=white" alt="In the TrueNAS app catalog" height="32"></picture> | <ul><li>Apps → **Discover Apps**, search for **SoundTouch Presets**</li><li>Or: Apps → Discover Apps → ⋮ → **Install via YAML**, paste the [compose text](#docker-manually)</li></ul> |
+| **TrueNAS** (24.10+) | <a href="https://apps.truenas.com/catalog/soundtouch-presets/"><img src="https://img.shields.io/badge/TrueNAS-Apps-0095D5?style=for-the-badge&logo=truenas&logoColor=white" alt="Open in the TrueNAS app catalog" height="32"></a> | <ul><li>Apps → **Discover Apps**, search for **SoundTouch Presets**</li><li>Or: Apps → Discover Apps → ⋮ → **Install via YAML**, paste the [compose text](#docker-manually)</li></ul> |
 | **Synology** (DSM 7.2+) | – | <ul><li>Container Manager → Project → **Create**, paste the [compose text](#docker-manually)</li><li>Or: install the `soundtouch-presets-synology-….spk` from [Releases](https://github.com/AustrianApps/soundtouch-presets/releases) via Package Center → **Manual Install**</li></ul> |
 | **Home Assistant** | <a href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=a33a141b_soundtouch_presets&repository_url=https%3A%2F%2Fgithub.com%2FAustrianApps%2Fsoundtouch-presets"><img src="https://my.home-assistant.io/badges/supervisor_addon.svg" alt="Open SoundTouch presets in my Home Assistant" height="32"></a> | <ul><li>[Show app](https://my.home-assistant.io/redirect/supervisor_addon/?addon=a33a141b_soundtouch_presets&repository_url=https%3A%2F%2Fgithub.com%2FAustrianApps%2Fsoundtouch-presets) and click **Install**</li><li>Or: Settings → Apps → Install app → ⋮ → **Repositories**, add `https://github.com/AustrianApps/soundtouch-presets`, install **SoundTouch presets**</li></ul> |
 | **Unraid** | <a href="https://ca.unraid.net/apps/soundtouch-presets-1w8tuln14gywrz"><img src="https://img.shields.io/badge/Unraid-Community%20Apps-F15A2C?style=for-the-badge&logo=unraid&logoColor=white" alt="Open in the Unraid Community App Store" height="32"></a> | <ul><li>[Community App Store](https://ca.unraid.net/apps/soundtouch-presets-1w8tuln14gywrz): **Apps** tab, search for **soundtouch-presets**, click **Install**</li><li>Or: Docker → **Add Container**, repository `ghcr.io/austrianapps/soundtouch-presets:latest`, host port 8423 → container port 8080 ([template](packaging/unraid/soundtouch-presets.xml))</li></ul> |
@@ -141,6 +141,17 @@ SoundTouch speakers look up internet radio through a service registry that used 
 Speakers are found by looking through the home network the page is opened from. The address given to the speaker is the one you opened the page at, which is why it has to be the IP address.
 
 If the service is not running, the buttons show an error on the speaker and work again as soon as it is back. After a power cut the speaker may need about a minute once the service is up. If the machine running the service gets a new IP address, open the page at the new address and press **Connect speaker** again; a fixed address in your router avoids that.
+
+## Under the hood
+
+**Network.** The service reaches out to the internet for two things, and nothing else:
+
+- **Station lists:** when you pick a station, it searches the free directory [radio-browser.info](https://www.radio-browser.info) and tells it which station was chosen, as that directory asks of its users.
+- **Radio streams:** it fetches a station's stream when a preset button is pressed, to pass it on to the speaker, and briefly when the page checks whether a preset is still on air.
+
+Everything else stays inside your home network: the page talks to the service, and the service talks to the speakers. There are no Bose servers involved, no accounts, no statistics and no update checks. Station logos on the page are loaded by your browser from the station's own address.
+
+**No stored data.** The service is stateless: it writes no files, has no database and needs no storage volume. Presets live on the speakers, and the page remembers the selected speaker and the sync switch in your browser. You can delete the container and start a fresh one without losing anything.
 
 ## Undo
 

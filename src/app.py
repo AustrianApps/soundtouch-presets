@@ -172,13 +172,14 @@ def parse_item(item):
 
 def get_presets(host):
     root = ET.fromstring(api(host, "/presets"))
-    slots = {i: {"id": i, "name": "", "url": "", "image": "", "other": ""} for i in range(1, 7)}
+    slots = {i: {"id": i, "name": "", "url": "", "image": "", "other": "", "updated": 0} for i in range(1, 7)}
     for p in root.findall("preset"):
         i = int(p.get("id", "0"))
         if i not in slots:
             continue
         name, url, image, source = parse_item(p.find("ContentItem"))
         slots[i]["image"] = image
+        slots[i]["updated"] = int(p.get("updatedOn") or 0)
         if url is not None:
             slots[i].update(name=name, url=url, legacy=source == "legacy")
         else:
@@ -205,6 +206,12 @@ def save_preset(host, i, wanted):
     if not url:
         api(host, "/removePreset", '<preset id="%d"></preset>' % i)
         log("cleared preset", i)
+        # The speaker only notes the time of a preset it stores. Storing one that is still there again,
+        # unchanged, makes the clearing count as this speaker's latest change (see catch_up).
+        for p in get_presets(host):
+            if p["url"]:
+                store_preset(host, p["id"], p["name"], p["url"], p["image"])
+                break
         return
     if not url.lower().startswith(("http://", "https://")):
         raise ValueError("Stream URL must start with http:// or https://")
@@ -237,6 +244,40 @@ def sync_all(source):
         if not presets[i]["other"]:  # something that is not a radio station cannot be copied, so it is left alone
             failed.update(sync_preset(source, i, presets[i]))
     return sorted(failed)
+
+
+def catch_up():
+    """Bring speakers that missed changes (they were switched off) back in line.
+
+    A speaker only reports when its most recently changed preset was stored, so the one with the
+    newest such time is taken as the truth and its presets are copied to those that differ.
+    Returns (name of that speaker or "", names of speakers that failed).
+    """
+    found = {}
+    for sp in list(speakers.values()):
+        try:
+            found[sp["id"]] = get_presets(sp["host"])
+        except Exception:
+            pass  # switched off, it is caught up another time
+    newest = lambda sid: max(p["updated"] for p in found[sid])
+    same = lambda a, b: a["other"] or (a["name"], a["url"], a["image"]) == (b["name"], b["url"], b["image"])
+    if len(found) < 2 or not any(newest(sid) for sid in found):
+        return "", []
+    source = max(found, key=newest)
+    copied, failed = False, set()
+    for sid, presets in found.items():
+        for a, b in zip(found[source], presets):
+            if sid == source or same(a, b):
+                continue
+            try:
+                save_preset(speakers[sid]["host"], a["id"], a)
+                copied = True
+            except Exception as e:
+                log("catching up", speakers[sid]["name"], "failed:", e)
+                failed.add(speakers[sid]["name"])
+    if copied:
+        log("caught up from", speakers[source]["name"])
+    return (speakers[source]["name"] if copied else ""), sorted(failed)
 
 
 def migrate_presets(host):
@@ -686,7 +727,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.bose():
             return
         path = self.path.split("?")[0]
-        if path not in ("/api/setup", "/api/sync") and not path.startswith("/api/preset/"):
+        if path not in ("/api/setup", "/api/sync", "/api/catchup") and not path.startswith("/api/preset/"):
             return self.reply(404, {"error": "not found"})
         try:
             sp = self.speaker()
@@ -699,6 +740,9 @@ class Handler(BaseHTTPRequestHandler):
                                      "http://192.168.1.10:8423 (this machine's IP address and port), "
                                      "and press the button again.")
                 return self.reply(200, {"rebooting": set_up(sp["host"], base)})
+            if path == "/api/catchup":
+                source, failed = catch_up()
+                return self.reply(200, dict(self.state(), syncedFrom=source, syncFailed=failed))
             if path == "/api/sync":
                 return self.reply(200, dict(self.state(), syncFailed=sync_all(sp["host"])))
             i, wanted = int(path.rsplit("/", 1)[1]), json.loads(body)

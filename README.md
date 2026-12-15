@@ -29,7 +29,7 @@ It does one thing: **the physical preset buttons work again, as simply and as re
 - https-only stations work too: the service relays them, because the speaker itself can only fetch plain http
 - Presets that have gone offline are marked on the page
 - Speakers on your network are found automatically
-- **Several speakers:** one page manages them all. Switch between them in the menu (top right); each speaker keeps its own six presets, or switch on **Sync presets** in the menu to keep them the same on all speakers
+- **Several speakers:** one page manages them all. Switch between them in the menu (top right); each speaker keeps its own six presets, or switch on **Sync presets** in the menu to keep them the same on all speakers. A speaker that was switched off during a change is brought back in line the next time the page is opened
 - Can be added to a phone's home screen
 - Menu (top right) → **QR Code**: shows a code that opens the page, with a **Print** button for a cut-out sticker to put on the speaker, so everyone at home can change the presets
 

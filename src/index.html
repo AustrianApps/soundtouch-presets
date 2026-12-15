@@ -268,6 +268,7 @@ function render(state) {
     go.onclick = setup;
     $('status').append('The speaker does not look up its stations here yet. ', go);
   }
+  if (state.syncedFrom) $('status').textContent = `Synced from ${state.syncedFrom}.`;
   if (state.syncFailed && state.syncFailed.length) {
     $('status').className = 'error';
     $('status').textContent = 'Not stored on: ' + state.syncFailed.join(', ') + '. Is it switched on?';
@@ -559,13 +560,22 @@ $('installYes').onclick = async () => {
 $('installNo').onclick = () => { localStorage.installDismissed = 1; $('install').hidden = true; };
 offerInstall();
 
+// with sync on, speakers that were switched off during a change are brought back in line
+async function catchUp() {
+  if (!syncing()) return;
+  try {
+    const state = await call('/api/catchup' + who(), { method: 'POST' });
+    if (state.syncedFrom || state.syncFailed.length) render(state);
+  } catch {}
+}
 function load(scan) {
   return call('/api/state' + who() + (scan ? (who() ? '&' : '?') + 'scan=1' : ''))
     .then(state => {
       // remembered so the next visit shows the keys at once, before the speaker has answered
       try { localStorage.state = JSON.stringify({ ...state, setup: undefined }); } catch {}
-      render({ loading: false, syncFailed: [], ...state });
+      render({ loading: false, syncFailed: [], syncedFrom: '', ...state });
     })
+    .then(catchUp)
     .then(check)
     .catch(err => { $('presets').classList.remove('loading'); $('status').className = 'error'; $('status').textContent = err.message; });
 }

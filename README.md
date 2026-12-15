@@ -52,7 +52,7 @@ It does one thing: **the physical preset buttons work again, as simply and as re
 ## What you need
 
 - A SoundTouch speaker on your home network
-- A machine in the same network that is always on and runs Docker: a NAS, a Raspberry Pi, a home server, a PC
+- A machine in the same network that is always on: a NAS, a Raspberry Pi, a home server, a PC. It needs Docker, except on Raspberry Pi OS, Debian and Ubuntu, where a package does the job
 
 Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wanted-other-speakers) for other models.
 
@@ -64,7 +64,9 @@ Tested with a SoundTouch Portable on firmware 27.0.6. See [Help wanted](#help-wa
 | **Synology** (DSM 7.2+) | – | Container Manager → Project → **Create**, paste the [compose text](#docker-manually). Or install the `soundtouch-presets-synology-….spk` from [Releases](https://github.com/AustrianApps/soundtouch-presets/releases) via Package Center → Manual Install |
 | **Home Assistant** | <a href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=a33a141b_soundtouch_presets&repository_url=https%3A%2F%2Fgithub.com%2FAustrianApps%2Fsoundtouch-presets"><img src="https://my.home-assistant.io/badges/supervisor_addon.svg" alt="Open SoundTouch presets in my Home Assistant" height="32"></a> | Settings → Apps → Install app → ⋮ → **Repositories**, add `https://github.com/AustrianApps/soundtouch-presets`, install **SoundTouch presets** |
 | **Unraid** | <a href="https://ca.unraid.net/apps/soundtouch-presets-1w8tuln14gywrz"><img src="https://img.shields.io/badge/Unraid-Community%20Apps-F15A2C?style=for-the-badge&logo=unraid&logoColor=white" alt="Open in the Unraid Community App Store" height="32"></a> | Docker → **Add Container**, repository `ghcr.io/austrianapps/soundtouch-presets:latest`, host port 8423 → container port 8080 ([template](packaging/unraid/soundtouch-presets.xml)) |
-| **Raspberry Pi / Linux** | – | `curl -fsSL https://get.docker.com \| sudo sh`, then [Docker manually](#docker-manually) |
+| **Ubuntu** | <a href="https://snapcraft.io/soundtouch-presets"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="40"></a><br>or `sudo snap install soundtouch-presets` | As on Raspberry Pi OS / Debian |
+| **Raspberry Pi OS / Debian** | – | `curl -fsSL https://austrianapps.github.io/soundtouch-presets/install.sh \| sudo sh` adds the apt source and installs the package, updates then come with the system's updates. Or download the `soundtouch-presets_…_all.deb` from [Releases](https://github.com/AustrianApps/soundtouch-presets/releases) and run `sudo apt install ./soundtouch-presets_…_all.deb` |
+| **Other Linux** | `sudo snap install soundtouch-presets`, where [snapd](https://snapcraft.io/docs/installing-snapd) is installed | `curl -fsSL https://get.docker.com \| sudo sh`, then [Docker manually](#docker-manually) |
 | **Windows** | – | Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), then [Docker manually](#docker-manually). Allow Docker through the firewall when asked |
 
 Then, on any platform:
@@ -107,7 +109,11 @@ All optional.
 | `PUBLIC_URL` | Address under which the **speaker** reaches this service: plain `http://`, an IP address and the host port, e.g. `http://192.168.1.10:8423`. Set it if you only open the page through an https reverse proxy; the speaker cannot use https. |
 | `COUNTRY` | Two-letter country code for the station picker's start page. Without it the browser's language decides. |
 
-[`docker-compose.yml`](docker-compose.yml) contains all three as comments.
+Where they are set:
+
+- **Docker:** [`docker-compose.yml`](docker-compose.yml) contains all three as comments.
+- **Debian package:** in `/etc/default/soundtouch-presets`, together with `PORT`, then `sudo systemctl restart soundtouch-presets`.
+- **Snap:** `sudo snap set soundtouch-presets speaker-host=192.168.1.50` and likewise `public-url`, `country` and `port`.
 
 The web page itself may be put behind an https reverse proxy if you like. It has no login, so keep it inside your home network.
 

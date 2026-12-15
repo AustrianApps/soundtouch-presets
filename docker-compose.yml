@@ -3,22 +3,24 @@ services:
     image: registry.gitlab.com/didldum/soundtouch-presets:latest
     container_name: soundtouch-presets
     restart: unless-stopped
-    environment:
-      # IP address of your speaker. Replace the placeholder with yours,
-      # e.g. SPEAKER_HOST: 192.168.1.50
-      # (give the speaker a fixed address in your router so it never changes)
-      SPEAKER_HOST: <speaker-ip>
-      # Address under which the speaker reaches this container: plain http (the
-      # speaker cannot use https), the IP of the machine running Docker and the
-      # host port from "ports" below, e.g. PUBLIC_URL: http://192.168.1.10:8081
-      PUBLIC_URL: http://<docker-host-ip>:8081
-      # Optional: the station picker starts with the most popular stations of
-      # this country (two-letter code, e.g. AT, DE, US, GB). If you leave this
-      # line out, the country of the browser's language setting is used.
-      COUNTRY: AT
     ports:
       # host port : container port. The first number (8081) is the port on your
-      # machine; if it is taken, change only that one and use the same number in
-      # PUBLIC_URL above, e.g. "9000:8080". The second number is the port inside
-      # the container and must stay 8080.
+      # machine; if it is taken, change only that one, e.g. "9000:8080". The
+      # second number is the port inside the container and must stay 8080.
       - "8081:8080"
+    # Everything below is optional. Speakers are found automatically, and the
+    # address the speaker uses for this service is taken from the address you
+    # open the page at. Remove the "#" in front of "environment:" and of a line
+    # below only if that does not work in your network.
+    # environment:
+      # IP address of your speaker (several: separate with commas),
+      # e.g. SPEAKER_HOST: 192.168.1.50
+      # SPEAKER_HOST: <speaker-ip>
+      # Address under which the speaker reaches this container: plain http (the
+      # speaker cannot use https), the IP of the machine running Docker and the
+      # host port from "ports" above, e.g. PUBLIC_URL: http://192.168.1.10:8081
+      # PUBLIC_URL: http://<docker-host-ip>:8081
+      # The station picker starts with the most popular stations of this country
+      # (two-letter code, e.g. AT, DE, US, GB). If you leave this line out, the
+      # country of the browser's language setting is used.
+      # COUNTRY: AT

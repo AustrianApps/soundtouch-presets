@@ -14,6 +14,7 @@
 <style>
   :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --muted: #888; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   body { font: 16px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; height: 100dvh; display: grid; place-items: center; }
   main { width: 100%; max-width: 430px; }
@@ -93,6 +94,9 @@
   #menu { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 44px); right: max(8px, env(safe-area-inset-right));
           min-width: 170px; padding: 6px 0; border-radius: 8px; background: Canvas; border: 1px solid var(--line); box-shadow: 0 4px 16px #0004; }
   #menu button, #menu a { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; background: transparent; text-align: left; color: inherit; text-decoration: none; }
+  #menu .check { visibility: hidden; }
+  #menu [aria-checked="true"] .check { visibility: visible; }
+  #menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
   #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: #8883; outline: 0; }
   #qr { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
         background: Canvas; color: CanvasText; box-shadow: 0 8px 32px #0006; }
@@ -127,6 +131,7 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
 </button>
 <div id="menu" role="menu" hidden>
+  <div id="speakerList"></div>
   <button role="menuitem" id="menuQr">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zM3 21h8v-8H3v8zm2-6h4v4H5v-4zM13 3v8h8V3h-8zm6 6h-4V5h4v4zM19 19h2v2h-2zM13 13h2v2h-2zM15 15h2v2h-2zM13 17h2v2h-2zM15 19h2v2h-2zM17 17h2v2h-2zM17 13h2v2h-2zM19 15h2v2h-2z"/></svg>
     QR Code
@@ -186,7 +191,9 @@
 const $ = id => document.getElementById(id);
 let country = (navigator.languages || [navigator.language]).map(l => (l.split('-')[1] || '').toUpperCase())
   .find(r => r.length === 2) || '';
-let presets = [], editing = null, timer, seq = 0, health = {};
+let presets = [], editing = null, timer, seq = 0, health = {}, speakers = [], speaker = localStorage.speaker || '';
+const CHECK = '<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
+const who = () => speaker ? `?speaker=${encodeURIComponent(speaker)}` : '';
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -211,11 +218,35 @@ function art(image, name) {
   return box;
 }
 
+let last = {};
 function render(state) {
+  state = last = { ...last, ...state };  // a partial update (after the offline check) keeps the rest
   presets = state.presets;
   country = state.country || country;
   $('status').className = '';
   $('status').textContent = '';
+  if (state.speakers) {
+    speakers = state.speakers;
+    speaker = state.id || '';
+    document.title = state.speaker ? `${state.speaker} – SoundTouch presets` : 'SoundTouch presets';
+    // switcher, only when there is more than one speaker
+    $('speakerList').replaceChildren(...(speakers.length < 2 ? [] : [...speakers.map(sp => {
+      const item = el('button');
+      item.setAttribute('role', 'menuitemradio');
+      item.ariaChecked = sp.id === speaker;
+      item.innerHTML = CHECK;
+      item.append(sp.name);
+      item.title = sp.type;
+      item.onclick = () => { localStorage.speaker = speaker = sp.id; health = {}; load(); };
+      return item;
+    }), el('hr')]));
+    if (!speakers.length) {
+      const again = el('button', 'plain', 'Search again');
+      again.onclick = () => { $('status').textContent = 'Searching…'; load(true); };
+      $('status').append('No SoundTouch speaker found in this network. Is it switched on and in the same Wi-Fi? ', again);
+    }
+  }
+  $('presets').hidden = !presets.length;
   if (state.setup === false) {
     const go = el('button', 'plain', 'Connect speaker');
     go.onclick = setup;
@@ -240,7 +271,7 @@ function render(state) {
 }
 
 async function check() {
-  try { health = await call('/api/check'); } catch { return; }
+  try { health = await call('/api/check' + who()); } catch { return; }
   render({ presets, country });
 }
 
@@ -248,11 +279,11 @@ async function check() {
 async function setup() {
   $('status').textContent = 'Connecting…';
   try {
-    await call('/api/setup', { method: 'POST' });
+    await call('/api/setup' + who(), { method: 'POST' });
     $('status').textContent = 'The speaker is restarting, this takes about a minute…';
     for (let i = 0; i < 40; i++) {
       await new Promise(r => setTimeout(r, 5000));
-      try { const state = await call('/api/state'); if (state.setup) return render(state); } catch {}
+      try { const state = await call('/api/state' + who()); if (state.setup) return render(state); } catch {}
     }
     throw new Error('The speaker did not come back. Reload the page to check again.');
   } catch (err) { $('status').className = 'error'; $('status').textContent = err.message; }
@@ -312,7 +343,7 @@ async function store(preset) {
   hint.className = '';
   hint.textContent = 'Saving…';
   try {
-    render(await call(`/api/preset/${editing.id}`, { method: 'POST', body: JSON.stringify(preset) }));
+    render(await call(`/api/preset/${editing.id}${who()}`, { method: 'POST', body: JSON.stringify(preset) }));
     $('picker').close();
     check();
   } catch (err) { hint.className = 'error'; hint.textContent = err.message; }
@@ -472,7 +503,11 @@ $('installYes').onclick = async () => {
 $('installNo').onclick = () => { localStorage.installDismissed = 1; $('install').hidden = true; };
 offerInstall();
 
-call('/api/state').then(render).then(check).catch(err => { $('status').className = 'error'; $('status').textContent = err.message; });
+function load(scan) {
+  return call('/api/state' + (scan ? '?scan=1' : who())).then(render).then(check)
+    .catch(err => { $('status').className = 'error'; $('status').textContent = err.message; });
+}
+load();
 </script>
 </body>
 </html>

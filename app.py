@@ -5,10 +5,15 @@ finds a "BMX" service registry. This service is that registry: the speaker's
 bmxRegistryUrl points here (set once through its service port, see /api/setup),
 presets are stored as LOCAL_INTERNET_RADIO items whose location carries the
 station, and when a preset button is pressed the speaker asks /station here for
-the stream. The speaker cannot fetch https, so it is always handed /stream/<n>,
-which relays the station. The speaker is the only storage.
+the stream. The speaker cannot fetch https, so it is always handed /stream/...,
+which relays the station. The speakers are the only storage.
+
+Speakers are found by scanning the home network the page is opened from, and the
+address the speaker should use for this service is taken from the address the
+page is opened at. SPEAKER_HOST and PUBLIC_URL override both.
 """
 import base64
+import ipaddress
 import json
 import os
 import random
@@ -18,6 +23,7 @@ import socket
 import struct
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
@@ -26,10 +32,13 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape, quoteattr
 
-SPEAKER = os.environ.get("SPEAKER_HOST", "").strip()
+# Optional: speaker address(es), comma separated. Without it the network is scanned.
+SPEAKER_HOSTS = [h.strip() for h in os.environ.get("SPEAKER_HOST", "").split(",") if h.strip()]
 PORT = int(os.environ.get("PORT", "8080"))
-# Base URL under which the *speaker* can reach this service (plain http).
+# Optional: base URL under which the *speaker* can reach this service (plain http).
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
+# Told apart from other copies of this service when checking where a speaker points.
+INSTANCE = os.urandom(8).hex()
 # Country whose most popular stations the picker shows first (ISO code, e.g. AT).
 COUNTRY = os.environ.get("COUNTRY", "").strip().upper()[:2]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,23 +55,90 @@ def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
-def public_url():
-    if PUBLIC_URL:
-        return PUBLIC_URL
-    # Works with host networking: the local address used to reach the speaker.
+# ---------- finding speakers ----------
+
+speakers = {}  # device id -> {"id", "host", "name", "type"}
+scanned = {}   # "192.168.1" -> time of the last scan
+
+
+def lan_prefix(host):
+    """First three numbers of a home-network IPv4 address, else None."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if ip.version != 4 or not ip.is_private or ip.is_loopback or ip.is_link_local:
+        return None
+    return host.rsplit(".", 1)[0]
+
+
+def probe(host, timeout=2):
+    """The speaker at this address, or None."""
+    try:
+        with urllib.request.urlopen("http://%s:8090/info" % host, timeout=timeout) as r:
+            info = ET.fromstring(r.read())
+        if info.tag != "info" or not info.get("deviceID"):
+            return None
+    except Exception:
+        return None
+    sp = {"id": info.get("deviceID"), "host": host,
+          "name": info.findtext("name") or host, "type": info.findtext("type") or ""}
+    if speakers.get(sp["id"]) != sp:
+        log("speaker", sp["name"], "(%s)" % sp["type"], "at", host)
+    speakers[sp["id"]] = sp
+    return sp
+
+
+def scan(prefix):
+    def knock(n):
+        host = "%s.%d" % (prefix, n)
+        try:
+            socket.create_connection((host, 8090), timeout=0.7).close()
+        except OSError:
+            return
+        probe(host)
+    scanned[prefix] = time.time()
+    with ThreadPoolExecutor(64) as pool:
+        list(pool.map(knock, range(1, 255)))
+
+
+def own_address():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.connect((SPEAKER, 8090))
-        return "http://%s:%d" % (s.getsockname()[0], PORT)
+        s.connect(("192.0.2.1", 9))  # nothing is sent
+        return s.getsockname()[0]
+    except OSError:
+        return ""
     finally:
         s.close()
 
 
+def discover(hints, force=False):
+    """Look for speakers: the configured ones, else in the networks the given addresses belong to."""
+    for host in SPEAKER_HOSTS:
+        if force or not any(sp["host"] == host for sp in speakers.values()):
+            probe(host)
+    if SPEAKER_HOSTS:
+        return
+    prefixes = []
+    for h in list(hints) + [urllib.parse.urlsplit(PUBLIC_URL).hostname or "", own_address()]:
+        prefix = lan_prefix(h)
+        if prefix and prefix not in prefixes:
+            prefixes.append(prefix)
+    for prefix in prefixes[:3]:
+        age = time.time() - scanned.get(prefix, 0)
+        if force or prefix not in scanned:
+            scan(prefix)
+        elif age > 600:  # new speakers show up on the next page load
+            scanned[prefix] = time.time()
+            threading.Thread(target=scan, args=(prefix,), daemon=True).start()
+
+
 # ---------- speaker HTTP API (port 8090) ----------
 
-def api(path, body=None):
+def api(host, path, body=None):
     req = urllib.request.Request(
-        "http://%s:8090%s" % (SPEAKER, path),
+        "http://%s:8090%s" % (host, path),
         data=body.encode() if body is not None else None,
         headers={"Content-Type": "text/xml"} if body is not None else {},
     )
@@ -94,8 +170,8 @@ def parse_item(item):
     return name, None, image, item.get("source") or ""
 
 
-def get_presets():
-    root = ET.fromstring(api("/presets"))
+def get_presets(host):
+    root = ET.fromstring(api(host, "/presets"))
     slots = {i: {"id": i, "name": "", "url": "", "image": "", "other": ""} for i in range(1, 7)}
     for p in root.findall("preset"):
         i = int(p.get("id", "0"))
@@ -110,48 +186,48 @@ def get_presets():
     return [slots[i] for i in range(1, 7)]
 
 
-def store_preset(i, name, url, image):
+def store_preset(host, i, name, url, image):
     data = base64.urlsafe_b64encode(json.dumps(
         {"name": name, "imageUrl": image, "streamUrl": url}).encode()).decode()
-    api("/storePreset",
+    api(host, "/storePreset",
         '<preset id="%d"><ContentItem source="LOCAL_INTERNET_RADIO" type="stationurl" location=%s '
         'sourceAccount="" isPresetable="true"><itemName>%s</itemName>'
         "<containerArt>%s</containerArt></ContentItem></preset>"
         % (i, quoteattr(STATION + data), escape(name), escape(image)))
 
 
-def save_preset(i, wanted):
+def save_preset(host, i, wanted):
     if i not in range(1, 7):
         raise ValueError("invalid preset number %r" % i)
     name = str(wanted.get("name", "")).strip()[:60]
     url = str(wanted.get("url", "")).strip()
     image = str(wanted.get("image", "")).strip()
     if not url:
-        api("/removePreset", '<preset id="%d"></preset>' % i)
+        api(host, "/removePreset", '<preset id="%d"></preset>' % i)
         log("cleared preset", i)
         return
     if not url.lower().startswith(("http://", "https://")):
         raise ValueError("Stream URL must start with http:// or https://")
     if not image.lower().startswith(("http://", "https://")):
         image = ""
-    store_preset(i, name or "Preset %d" % i, url, image)
+    store_preset(host, i, name or "Preset %d" % i, url, image)
     log("stored preset", i, name, url)
     count_click(str(wanted.get("uuid", "")))
 
 
-def migrate_presets():
+def migrate_presets(host):
     """Rewrite presets in the old placeholder format so the speaker can play them itself."""
-    for p in get_presets():
+    for p in get_presets(host):
         if p.get("legacy"):
-            store_preset(p["id"], p["name"], p["url"], p["image"])
+            store_preset(host, p["id"], p["name"], p["url"], p["image"])
             log("converted preset", p["id"], p["name"])
 
 
 # ---------- speaker service console (port 17000) ----------
 
-def console(*commands):
+def console(host, *commands):
     out = []
-    with socket.create_connection((SPEAKER, 17000), timeout=8) as s:
+    with socket.create_connection((host, 17000), timeout=8) as s:
         s.settimeout(3)
 
         def read():
@@ -173,29 +249,47 @@ def console(*commands):
     return out
 
 
-def speaker_config():
-    return dict(re.findall(r'(\w+) \{\s*text: "?([^"\n]*)"?', console("getpdo CurrentSystemConfiguration")[0]))
+def speaker_config(host):
+    return dict(re.findall(r'(\w+) \{\s*text: "?([^"\n]*)"?', console(host, "getpdo CurrentSystemConfiguration")[0]))
 
 
-setup_cache = {"at": 0.0, "ok": False}
+def is_ours(base):
+    """Does this address lead back to this very service? None if that cannot be told from here."""
+    try:
+        with urllib.request.urlopen(base + "/api/ping", timeout=3) as r:
+            return json.load(r).get("instance") == INSTANCE
+    except (urllib.error.HTTPError, ValueError):
+        return False  # something else answers there
+    except Exception:
+        return None
 
 
-def is_set_up():
-    """Does the speaker look up its stations here? (asked at most every 30 s)"""
-    if time.time() - setup_cache["at"] > 30:
-        try:
-            ok = speaker_config().get("bmxRegistryUrl") == public_url() + REGISTRY
-        except Exception as e:
-            log("could not read the speaker's configuration:", e)
-            return setup_cache["ok"]
-        setup_cache.update(at=time.time(), ok=ok)
-    return setup_cache["ok"]
+setup_cache = {}  # host -> {"at", "ok", "base"}
 
 
-def set_up():
+def setup_state(host):
+    """Where the speaker looks up its stations and whether that is here (asked at most every 30 s)."""
+    cached = setup_cache.get(host)
+    if cached and time.time() - cached["at"] < 30:
+        return cached
+    try:
+        url = speaker_config(host).get("bmxRegistryUrl", "")
+    except Exception as e:
+        log("could not read the speaker's configuration:", e)
+        return cached or {"at": 0.0, "ok": False, "base": ""}
+    base = url[:-len(REGISTRY)] if url.startswith("http://") and url.endswith(REGISTRY) else ""
+    if PUBLIC_URL:
+        ok = base == PUBLIC_URL
+    else:
+        ok = bool(base) and is_ours(base) is not False
+    setup_cache[host] = {"at": time.time(), "ok": ok, "base": base if ok else ""}
+    return setup_cache[host]
+
+
+def set_up(host, base):
     """Point the speaker's station registry at this service and reboot it."""
-    cfg = speaker_config()
-    target = public_url() + REGISTRY
+    cfg = speaker_config(host)
+    target = base + REGISTRY
     if cfg.get("bmxRegistryUrl") == target:
         return False
     for key in ("margeServerUrl", "swUpdateUrl"):
@@ -203,23 +297,26 @@ def set_up():
             raise ValueError("speaker did not report its %s" % key)
     # "envswitch boseurls set" is what makes the new value survive the reboot; it is
     # given the two addresses the speaker already has, so nothing else changes.
-    console("sys configuration bmxRegistryUrl " + target,
+    console(host, "sys configuration bmxRegistryUrl " + target,
             "envswitch boseurls set %s %s" % (cfg["margeServerUrl"], cfg["swUpdateUrl"]))
-    if speaker_config().get("bmxRegistryUrl") != target:
+    if speaker_config(host).get("bmxRegistryUrl") != target:
         raise ValueError("speaker did not accept the new address")
-    log("speaker now looks up stations at", target, "(was %s) - rebooting it" % cfg.get("bmxRegistryUrl"))
+    log("speaker", host, "now looks up stations at", target, "(was %s) - rebooting it" % cfg.get("bmxRegistryUrl"))
     try:
-        console("sys reboot")
+        migrate_presets(host)
+    except Exception as e:
+        log("could not convert old presets:", e)
+    try:
+        console(host, "sys reboot")
     except OSError:
         pass
-    setup_cache.update(at=0.0)
+    setup_cache.pop(host, None)
     return True
 
 
 # ---------- what the speaker asks for ----------
 
-def registry():
-    base = public_url()
+def registry(base):
     return {"_links": {"bmx_services_availability": {"href": "../servicesAvailability"}},
             "askAgainAfter": 3600000,
             "bmx_services": [{
@@ -232,17 +329,30 @@ def registry():
                 "authenticationModel": {"anonymousAccount": {"autoCreate": True, "enabled": True}}}]}
 
 
-def station(data):
+def allowed(url, client):
+    """Only stations stored on a speaker are served, so this is no open relay."""
+    if lan_prefix(client) and not any(sp["host"] == client for sp in speakers.values()):
+        probe(client)
+    if not speakers:
+        return True  # no speaker is known yet (e.g. right after a restart): nothing to check against
+    for sp in sorted(speakers.values(), key=lambda sp: sp["host"] != client):
+        try:
+            if any(p["url"] == url for p in get_presets(sp["host"])):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def station(data, base, client):
     """Answer to the speaker's request for a preset's stream."""
     st = decode_station(data)
-    slot = next((p["id"] for p in get_presets() if p["url"] == st["streamUrl"]), None)
-    if slot is None:
+    if not allowed(st["streamUrl"], client):
         raise LookupError("station is not one of the presets")
-    base = public_url()
-    url = "%s/stream/%d" % (base, slot)
+    url = "%s/stream/%s" % (base, base64.urlsafe_b64encode(st["streamUrl"].encode()).decode().rstrip("="))
     stream = {"hasPlaylist": True, "isRealtime": True, "maxTimeout": 60, "bufferingTimeout": 20,
               "connectingTimeout": 10, "streamUrl": url, "_links": {}}
-    log("preset", slot, "selected:", st.get("name", ""))
+    log("preset selected on", client + ":", st.get("name", ""))
     return {"audio": {"hasPlaylist": True, "isRealtime": True, "maxTimeout": 60,
                       "streamUrl": url, "streams": [stream]},
             "imageUrl": st.get("imageUrl", ""), "name": st.get("name", ""),
@@ -289,8 +399,8 @@ def check_stream(url):
     return ""
 
 
-def check_presets():
-    radio = [p for p in get_presets() if p["url"]]
+def check_presets(host):
+    radio = [p for p in get_presets(host) if p["url"]]
     with ThreadPoolExecutor(6) as pool:
         errors = list(pool.map(check_stream, [p["url"] for p in radio]))
     return {str(p["id"]): {"url": p["url"], "error": e} for p, e in zip(radio, errors)}
@@ -407,24 +517,63 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def query(self):
+        return urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+
+    def client(self):
+        return self.client_address[0]
+
+    def base(self):
+        """Address of this service as the caller reached it, if a speaker could use it too."""
+        if PUBLIC_URL:
+            return PUBLIC_URL
+        if any(self.headers.get(h) for h in ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto",
+                                             "X-Real-IP", "Forwarded", "Via")):
+            return ""  # behind a reverse proxy
+        host = self.headers.get("Host", "")
+        return "http://" + host if lan_prefix(host.split(":")[0]) else ""
+
+    def speaker(self):
+        """The speaker this request is about; looks for speakers when none is known."""
+        q = self.query()
+        hints = [self.headers.get("Host", "").split(":")[0], self.client(),
+                 (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()]
+        discover(hints, force="scan" in q or not speakers)
+        wanted = q.get("speaker", [""])[0]
+        if wanted in speakers:
+            return speakers[wanted]
+        return min(speakers.values(), key=lambda sp: (sp["name"].lower(), sp["id"])) if speakers else None
+
     def state(self):
-        info = ET.fromstring(api("/info"))
-        return {"speaker": info.findtext("name") or SPEAKER,
-                "type": info.findtext("type") or "",
-                "host": SPEAKER,
-                "setup": is_set_up(),
-                "relay": public_url(),
-                "country": COUNTRY,
-                "presets": get_presets()}
+        sp = self.speaker()
+        out = {"speakers": sorted(({"id": s["id"], "name": s["name"], "type": s["type"]} for s in speakers.values()),
+                                  key=lambda s: (s["name"].lower(), s["id"])),
+               "country": COUNTRY, "presets": []}
+        if not sp:
+            return out
+        try:
+            presets = get_presets(sp["host"])
+        except OSError:
+            # moved to another address? look again, once
+            speakers.pop(sp["id"], None)
+            discover([sp["host"]], force=True)
+            sp = speakers.get(sp["id"])
+            if not sp:
+                raise
+            presets = get_presets(sp["host"])
+        setup = setup_state(sp["host"])
+        out.update(id=sp["id"], speaker=sp["name"], type=sp["type"], host=sp["host"],
+                   setup=setup["ok"], relay=setup["base"], presets=presets)
+        return out
 
     def relay(self, head_only=False):
         try:
-            slot = int(self.path.split("/")[2].split(".")[0])
-            url = next(p["url"] for p in get_presets() if p["id"] == slot)
-            if not url:
-                raise ValueError("preset %d has no stream" % slot)
+            data = urllib.parse.urlsplit(self.path).path.split("/")[2]
+            url = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode()
+            if not allowed(url, self.client()):
+                raise LookupError("stream is not one of the presets")
             up, ctype = open_stream(url)
-            log("relay", self.command, slot, "for", self.client_address[0], ctype)
+            log("relay", self.command, url, "for", self.client(), ctype)
         except Exception as e:
             log("relay failed:", self.path, e)
             return self.reply(502, {"error": str(e)})
@@ -452,11 +601,14 @@ class Handler(BaseHTTPRequestHandler):
     def bose(self):
         """Requests the speaker makes instead of calling Bose. True if handled."""
         path, _, query = self.path.partition("?")
+        # the speaker reached us at this address, so that is the one to hand back to it
+        base = "http://" + self.headers["Host"] if self.headers.get("Host") else PUBLIC_URL
         if path == REGISTRY:
-            self.reply(200, registry())
+            self.reply(200, registry(base))
         elif path == ORION + "/station":
             try:
-                self.reply(200, station(urllib.parse.parse_qs(query, keep_blank_values=True)["data"][0]))
+                self.reply(200, station(urllib.parse.parse_qs(query, keep_blank_values=True)["data"][0],
+                                        base, self.client()))
             except Exception as e:
                 log("station request failed:", e)
                 self.reply(404, {"error": str(e)})
@@ -489,16 +641,19 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, json.dumps(MANIFEST).encode(), "application/manifest+json")
         elif self.path in ICONS:
             self.reply(200, icon(ICONS[self.path]), "image/png")
-        elif self.path == "/api/check":
+        elif self.path == "/api/ping":
+            self.reply(200, {"instance": INSTANCE})
+        elif self.path.split("?")[0] == "/api/check":
             try:
-                self.reply(200, check_presets())
+                sp = self.speaker()
+                self.reply(200, check_presets(sp["host"]) if sp else {})
             except Exception as e:
-                self.reply(502, {"error": "Speaker %s not reachable: %s" % (SPEAKER, e)})
-        elif self.path == "/api/state":
+                self.reply(502, {"error": "Speaker not reachable: %s" % e})
+        elif self.path.split("?")[0] == "/api/state":
             try:
                 self.reply(200, self.state())
             except Exception as e:
-                self.reply(502, {"error": "Speaker %s not reachable: %s" % (SPEAKER, e)})
+                self.reply(502, {"error": "Speaker not reachable: %s" % e})
         else:
             self.reply(404, {"error": "not found"})
 
@@ -506,31 +661,31 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.bose():
             return
-        if self.path == "/api/setup":
-            try:
-                return self.reply(200, {"rebooting": set_up()})
-            except Exception as e:
-                return self.reply(502, {"error": "Could not set up the speaker: %s" % e})
-        if not self.path.startswith("/api/preset/"):
+        path = self.path.split("?")[0]
+        if path != "/api/setup" and not path.startswith("/api/preset/"):
             return self.reply(404, {"error": "not found"})
         try:
-            wanted = json.loads(body)
-            save_preset(int(self.path.rsplit("/", 1)[1]), wanted)
+            sp = self.speaker()
+            if not sp:
+                raise OSError("no speaker found")
+            if path == "/api/setup":
+                base = self.base()
+                if not base:
+                    raise ValueError("Open this page at its address in your home network, like "
+                                     "http://192.168.1.10:8081 (this machine's IP address and port), "
+                                     "and press the button again.")
+                return self.reply(200, {"rebooting": set_up(sp["host"], base)})
+            save_preset(sp["host"], int(path.rsplit("/", 1)[1]), json.loads(body))
             self.reply(200, self.state())
         except ValueError as e:
             self.reply(400, {"error": str(e)})
         except Exception as e:
-            self.reply(502, {"error": "Speaker %s not reachable: %s" % (SPEAKER, e)})
+            self.reply(502, {"error": "Speaker not reachable: %s" % e})
 
 
 if __name__ == "__main__":
-    if not SPEAKER:
-        raise SystemExit("Set SPEAKER_HOST to the speaker's IP address or hostname.")
     # As PID 1 in a container SIGTERM is ignored by default; exit at once on "docker stop".
     signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
-    try:
-        migrate_presets()
-    except Exception as e:
-        log("could not check the presets yet:", e)
+    threading.Thread(target=discover, args=([],), daemon=True).start()
     log("web interface on port", PORT)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

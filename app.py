@@ -11,10 +11,12 @@ which relays the station. The speaker is the only storage.
 import base64
 import json
 import os
+import random
 import re
 import signal
 import socket
 import struct
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -134,6 +136,7 @@ def save_preset(i, wanted):
         image = ""
     store_preset(i, name or "Preset %d" % i, url, image)
     log("stored preset", i, name, url)
+    count_click(str(wanted.get("uuid", "")))
 
 
 def migrate_presets():
@@ -331,22 +334,60 @@ MANIFEST = {"name": "SoundTouch presets", "short_name": "SoundTouch", "start_url
 
 # ---------- station search (radio-browser.info) ----------
 
+RADIO_BROWSER = "all.api.radio-browser.info"
+radio_servers = {"at": 0.0, "names": []}
+
+
+def radio_browser(path):
+    """GET from radio-browser.info the way its docs ask: look up the server list, pick one at random, retry on the next."""
+    if time.time() - radio_servers["at"] > 3600 or not radio_servers["names"]:
+        names = set()
+        try:
+            for info in socket.getaddrinfo(RADIO_BROWSER, 443, proto=socket.IPPROTO_TCP):
+                try:
+                    names.add(socket.gethostbyaddr(info[4][0])[0])
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        radio_servers.update(at=time.time(), names=sorted(n for n in names if n.endswith(".radio-browser.info")))
+    servers = random.sample(radio_servers["names"], len(radio_servers["names"])) or [RADIO_BROWSER]
+    for n, server in enumerate(servers[:3]):
+        try:
+            req = urllib.request.Request("https://%s%s" % (server, path),
+                                         headers={"User-Agent": "soundtouch-presets/1.0"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return json.load(r)
+        except Exception as e:
+            log("radio-browser server", server, "failed:", e)
+            if n == len(servers[:3]) - 1:
+                raise
+
+
+def count_click(uuid):
+    """Tell radio-browser.info that a station was chosen; it ranks stations by this."""
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", uuid):
+        return
+    def send():
+        try:
+            radio_browser("/json/url/" + uuid)
+        except Exception as e:
+            log("could not report station choice:", e)
+    threading.Thread(target=send, daemon=True).start()
+
+
 def search_stations(query, country):
     params = {"hidebroken": "true", "order": "clickcount", "reverse": "true", "limit": 60}
     if query:
         params["name"] = query
     elif country:
         params["countrycode"] = country
-    url = ("https://all.api.radio-browser.info/json/stations/search?"
-           + urllib.parse.urlencode(params))
-    req = urllib.request.Request(url, headers={"User-Agent": "soundtouch-presets/1.0"})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        found = json.load(r)
+    found = radio_browser("/json/stations/search?" + urllib.parse.urlencode(params))
     return [{"name": s.get("name", "").strip(), "url": s.get("url_resolved") or s.get("url", ""),
              "image": s.get("favicon", ""), "codec": s.get("codec", ""),
              "bitrate": s.get("bitrate", 0), "country": s.get("countrycode", ""),
              "tags": [t.strip() for t in s.get("tags", "").split(",") if t.strip()][:4],
-             "votes": s.get("votes", 0)}
+             "votes": s.get("votes", 0), "uuid": s.get("stationuuid", "")}
             for s in found if s.get("hls") != 1]
 
 

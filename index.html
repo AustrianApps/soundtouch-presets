@@ -302,7 +302,7 @@ async function search() {
     if (s.tags.length) info.append(el('div', 'tags', s.tags.join(', ')));
     card.append(art(s.image, s.name), info);
     card.title = s.url;
-    card.onclick = () => store({ name: s.name, url: s.url, image: s.image });
+    card.onclick = () => store({ name: s.name, url: s.url, image: s.image, uuid: s.uuid });
     return card;
   }));
 }

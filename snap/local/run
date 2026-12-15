@@ -1,0 +1,9 @@
+#!/bin/sh
+# Starts the service with the settings made through "snap set soundtouch-presets ...".
+PORT=$(snapctl get port)
+SPEAKER_HOST=$(snapctl get speaker-host)
+PUBLIC_URL=$(snapctl get public-url)
+COUNTRY=$(snapctl get country)
+export PORT="${PORT:-8423}" SPEAKER_HOST PUBLIC_URL COUNTRY
+export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+exec /usr/bin/python3 "$SNAP/app/app.py"

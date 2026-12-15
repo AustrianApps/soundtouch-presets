@@ -1,0 +1,9 @@
+#!/bin/sh -e
+# Runs on install and after every "snap set": checks the port and restarts the service so it picks up the settings.
+port=$(snapctl get port)
+case "$port" in
+  *[!0-9]*) echo "port must be a number, e.g. 8423" >&2; exit 1 ;;
+esac
+if snapctl services "$SNAP_INSTANCE_NAME" | grep -qw active; then
+  snapctl restart "$SNAP_INSTANCE_NAME"
+fi

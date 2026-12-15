@@ -13,7 +13,7 @@ ha = yaml.safe_load(open("homeassistant/config.yaml"))
 assert all(k in ha for k in ("name", "version", "slug", "description", "arch")), "Home Assistant config incomplete"
 for f in glob.glob("packaging/synology/conf/*"):
     json.load(open(f))
-for f in glob.glob("packaging/unraid/*.xml"):
+for f in glob.glob("packaging/unraid/*.xml") + ["ca_profile.xml"]:
     ET.parse(f)
 print("checked", len(files), "YAML files")
 PY

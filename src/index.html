@@ -253,6 +253,8 @@ function render(state) {
   state = last = { ...last, ...state };  // a partial update (after the offline check) keeps the rest
   presets = state.presets;
   country = state.country || country;
+  // the service knows the switch until it restarts, so all browsers show the same
+  if (typeof state.sync === 'boolean') localStorage.sync = (sync = state.sync) ? '1' : '';
   $('status').className = '';
   $('status').textContent = '';
   if (state.speakers) {
@@ -511,9 +513,9 @@ function syncItem() {
   item.onclick = e => {
     e.stopPropagation();  // the menu stays open, so the switch is seen changing
     localStorage.sync = (sync = !sync) ? '1' : '';
-    render({});
-    if (!sync) return;
-    syncAll();
+    render({ sync });
+    if (sync) syncAll();
+    else call('/api/sync' + who() + (who() ? '&' : '?') + 'off=1', { method: 'POST' }).catch(() => {});
   };
   return item;
 }

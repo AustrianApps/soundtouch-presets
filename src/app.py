@@ -302,6 +302,25 @@ def catch_up():
     return (speakers[source]["name"] if copied else ""), sorted(failed)
 
 
+SYNC_EVERY = 24 * 3600
+sync_on = None  # the page's "Sync presets" switch; None until a page has told (it is kept in the browser)
+changing = threading.Lock()  # one change of presets at a time
+
+
+def keep_in_sync():
+    """With sync on, catch speakers up once a day without the page being opened."""
+    while True:
+        time.sleep(SYNC_EVERY)
+        if not sync_on:
+            continue
+        try:
+            discover(["%s.1" % prefix for prefix in list(scanned)], force=True)
+            with changing:
+                catch_up()
+        except Exception as e:
+            log("background sync failed:", e)
+
+
 def migrate_presets(host):
     """Rewrite presets in the old placeholder format so the speaker can play them itself."""
     for p in get_presets(host):
@@ -638,7 +657,7 @@ class Handler(BaseHTTPRequestHandler):
         sp = self.speaker()
         out = {"speakers": sorted(({"id": s["id"], "name": s["name"], "type": s["type"]} for s in speakers.values()),
                                   key=lambda s: (s["name"].lower(), s["id"])),
-               "country": COUNTRY, "presets": []}
+               "country": COUNTRY, "sync": sync_on, "presets": []}
         if not sp:
             return out
         try:
@@ -764,15 +783,25 @@ class Handler(BaseHTTPRequestHandler):
                                "http://192.168.1.10:8423 (this machine's IP address and port), "
                                "and press the button again.")
                 return self.reply(200, {"rebooting": set_up(sp["host"], base)})
-            if path == "/api/catchup":
-                source, failed = catch_up()
-                return self.reply(200, dict(self.state(), syncedFrom=source, syncFailed=failed))
-            if path == "/api/sync":
-                return self.reply(200, dict(self.state(), syncFailed=sync_all(sp["host"])))
-            i, wanted = int(path.rsplit("/", 1)[1]), json.loads(body)
-            save_preset(sp["host"], i, wanted)
-            failed = sync_preset(sp["host"], i, wanted) if "sync" in self.query() else []
-            self.reply(200, dict(self.state(), syncFailed=failed))
+            global sync_on
+            if path == "/api/sync" and "off" in self.query():
+                sync_on = False
+                return self.reply(200, self.state())
+            with changing:
+                if path == "/api/catchup":
+                    sync_on = True
+                    source, failed = catch_up()
+                    return self.reply(200, dict(self.state(), syncedFrom=source, syncFailed=failed))
+                if path == "/api/sync":
+                    sync_on = True
+                    return self.reply(200, dict(self.state(), syncFailed=sync_all(sp["host"])))
+                i, wanted = int(path.rsplit("/", 1)[1]), json.loads(body)
+                save_preset(sp["host"], i, wanted)
+                failed = []
+                if "sync" in self.query():
+                    sync_on = True
+                    failed = sync_preset(sp["host"], i, wanted)
+                self.reply(200, dict(self.state(), syncFailed=failed))
         except ValueError as e:
             self.reply(400, {"error": str(e), "code": getattr(e, "code", "")})
         except Exception as e:
@@ -783,5 +812,6 @@ if __name__ == "__main__":
     # As PID 1 in a container SIGTERM is ignored by default; exit at once on "docker stop".
     signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
     threading.Thread(target=discover, args=([],), daemon=True).start()
+    threading.Thread(target=keep_in_sync, daemon=True).start()
     log("web interface on port", PORT)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

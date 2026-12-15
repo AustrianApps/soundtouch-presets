@@ -12,7 +12,7 @@ init: false
 startup: services
 boot: auto
 ports:
-  8080/tcp: 8081
+  8080/tcp: 8423
 ports_description:
   8080/tcp: Web page, also used by the speaker (keep it enabled)
 webui: http://[HOST]:[PORT:8080]

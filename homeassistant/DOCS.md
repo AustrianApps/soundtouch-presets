@@ -1,6 +1,6 @@
 # SoundTouch presets
 
-1. Start the app and open its web page **by the IP address of your Home Assistant**, e.g. `http://192.168.1.20:8081` (not `homeassistant.local`, the speaker cannot use that name).
+1. Start the app and open its web page **by the IP address of your Home Assistant**, e.g. `http://192.168.1.20:8423` (not `homeassistant.local`, the speaker cannot use that name).
 2. Your speakers are found automatically. Press **Connect speaker**; the speaker restarts once.
 3. Tap a preset, pick a station, and press the matching button on the speaker.
 

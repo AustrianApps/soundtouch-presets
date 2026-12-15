@@ -204,7 +204,7 @@
 <script>
 const $ = id => document.getElementById(id);
 
-// texts: src/i18n/en.json is the source, the other languages are translated from it at each release
+// texts: src/i18n/en.json is the source, the other languages are translated from it before each release
 const STRINGS = "__I18N__";
 // the first of the browser's languages, in the user's order, that has a translation; English otherwise
 const lang = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''])

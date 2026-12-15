@@ -243,17 +243,17 @@ function render(state) {
     speakers = state.speakers;
     speaker = state.id || '';
     document.title = state.speaker ? `${state.speaker} – SoundTouch presets` : 'SoundTouch presets';
-    // switcher, only when there is more than one speaker
-    $('speakerList').replaceChildren(...(speakers.length < 2 ? [] : [...speakers.map(sp => {
+    // always shown, but with a single speaker there is nothing to switch or sync
+    $('speakerList').replaceChildren(...speakers.map(sp => {
       const item = el('button');
       item.setAttribute('role', 'menuitemradio');
       item.ariaChecked = sp.id === speaker;
       item.append(el('span', 'radio'), sp.name);
-      item.disabled = syncing();  // all speakers hold the same presets, there is nothing to switch to
+      item.disabled = syncing() || speakers.length < 2;  // synced speakers hold the same presets, there is nothing to switch to
       item.title = sp.type;
       item.onclick = () => { localStorage.speaker = speaker = sp.id; health = {}; $('presets').classList.add('loading'); load(); };
       return item;
-    }), syncItem(), el('hr')]));
+    }), syncItem(), el('hr'));
     if (!speakers.length) {
       const again = el('button', 'plain', 'Search again');
       again.onclick = () => { $('status').textContent = 'Searching…'; load(true); };
@@ -488,8 +488,9 @@ const syncing = () => sync && speakers.length > 1;
 function syncItem() {
   const item = el('button');
   item.setAttribute('role', 'menuitemcheckbox');
-  item.ariaChecked = sync;
-  item.append(el('span', 'switch'), `Sync presets (${speakers.length} devices)`);
+  item.ariaChecked = syncing();
+  item.disabled = speakers.length < 2;
+  item.append(el('span', 'switch'), `Sync presets (${speakers.length} ${speakers.length === 1 ? 'device' : 'devices'})`);
   item.title = 'Store every change on all speakers';
   item.onclick = e => {
     e.stopPropagation();  // the menu stays open, so the switch is seen changing

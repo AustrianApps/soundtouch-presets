@@ -495,9 +495,8 @@ function syncItem() {
     localStorage.sync = (sync = !sync) ? '1' : '';
     render({});
     if (!sync) return;
-    const others = speakers.length - 1, name = (speakers.find(sp => sp.id === speaker) || {}).name || 'this speaker';
-    $('syncText').textContent = `From now on every change is stored on all ${speakers.length} speakers. ` +
-      `Copy the six presets of ${name} to the other ${others === 1 ? 'speaker' : others + ' speakers'} now? Their presets are replaced.`;
+    const name = (speakers.find(sp => sp.id === speaker) || {}).name || 'this speaker';
+    $('syncText').textContent = `Changes are now stored on all speakers. Copy the presets of ${name} to the others now?`;
     $('sync').showModal();
   };
   return item;

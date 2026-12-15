@@ -29,6 +29,7 @@ screenshots:
 - https://raw.githubusercontent.com/AustrianApps/soundtouch-presets/main/docs/presets.png
 - https://raw.githubusercontent.com/AustrianApps/soundtouch-presets/main/docs/picker.png
 sources:
+- https://apps.truenas.com/catalog/soundtouch-presets_community/
 - https://github.com/AustrianApps/soundtouch-presets
 title: SoundTouch presets
 train: community

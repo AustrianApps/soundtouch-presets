@@ -3,7 +3,7 @@ resources:
     cpus: 2.0
     memory: 4096
 
-soundtouch:
+soundtouch_presets:
   additional_envs: []
 
 network:

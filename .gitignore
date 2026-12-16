@@ -4,3 +4,4 @@ __pycache__/
 speaker-backup/
 qr-bose.*
 dist/
+node_modules/

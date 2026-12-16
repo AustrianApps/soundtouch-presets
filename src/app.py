@@ -929,7 +929,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path.split("?")[0] == "/api/playing":
             try:
                 sp = self.speaker()
-                self.reply(200, {"playing": playing_preset(sp["host"]) if sp else None})
+                self.reply(200, {"playing": playing_preset(sp["host"]), "volume": get_volume(sp["host"])} if sp
+                           else {"playing": None})
             except Exception as e:
                 self.unreachable(e)
         elif self.path.split("?")[0] == "/api/state":

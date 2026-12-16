@@ -1073,11 +1073,21 @@ function load(scan) {
     .then(check)
     .catch(err => { $('presets').classList.remove('loading'); $('status').className = 'error'; $('status').textContent = err.message; });
 }
-// the speaker's own buttons and other remotes change what plays, so the mark is looked up again now and then
-setInterval(() => {
-  if (document.hidden || $('picker').open || !speaker || busy()) return;
-  call('/api/playing' + who()).then(({ playing }) => { if (busy() || playing === last.playing) return; if (!playing) chosen = null; render({ playing }); }).catch(() => {});
-}, 10000);
+// the speaker's own buttons and other remotes change what plays and how loud, so both are looked up again now and then
+function follow() {
+  if (document.hidden || $('picker').open || !speaker) return;
+  const was = volume;
+  call('/api/playing' + who()).then(state => {
+    // a level set here meanwhile is newer than this answer
+    if (state.volume != null && state.volume !== volume && volume === was && !sending && !$('grille').classList.contains('drag'))
+      showVolume(sent = state.volume, true);
+    if (busy() || state.playing === last.playing) return;
+    if (!state.playing) chosen = null;
+    render({ playing: state.playing });
+  }).catch(() => {});
+}
+setInterval(follow, 5000);
+document.addEventListener('visibilitychange', follow);  // back from another app: at once
 // first paint without waiting: the keys as they were last time, else six empty keys
 let remembered = null;
 try { remembered = JSON.parse(localStorage.state); } catch {}

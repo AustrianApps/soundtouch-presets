@@ -616,30 +616,43 @@ def check_presets(host):
 # ---------- home screen icon ----------
 
 def icon(size):
-    """PNG of the 3x2 keypad."""
-    pad, gap = round(size * 0.2), max(2, round(size * 0.03))
-    key = (size - 2 * pad - 2 * gap) // 3
-    top = (size - 2 * key - gap) // 2
-    bg, fg, hot = b"\x14\x14\x16", b"\x4a\x4c\x52", b"\x25\x63\xeb"
-
-    def row(y):
-        r = (y - top) // (key + gap)
-        if y < top or r > 1 or (y - top) % (key + gap) >= key:
-            return bg * size
-        cells = [(hot if (r, c) == (0, 0) else fg) * key for c in range(3)]
-        line = bg * pad + (bg * gap).join(cells)
-        return line + bg * (size - len(line) // 3)
-
-    raw = b"".join(b"\0" + row(y) for y in range(size))
+    """PNG of the page's speaker: six keys, one of them lit, above a dotted grille with the volume dot."""
+    if size in drawn:
+        return drawn[size]
+    blue, body, strip, key, hole, lit = (bytes.fromhex(c) for c in
+                                         ("163B50", "24566F", "2F6683", "8FB4CC", "12303F", "F28C28"))
+    shapes = [(.13, .15, .87, .85, .14, body), (.19, .21, .81, .60, .06, strip)]  # left, top, right, bottom, radius, colour
+    for n in range(6):
+        x, y = .22 + n % 3 * .195, .24 + n // 3 * .175
+        shapes.append((x, y, x + .17, y + .15, .03, lit if n == 0 else key))
+    for row in range(3):
+        for col in range(9):
+            x, y, on = .228 + col * .068, .67 + row * .055, (row, col) == (1, 3)
+            r = .019 if on else .013
+            shapes.append((x - r, y - r, x + r, y + r, r, lit if on else hole))
+    rows = [[blue] * size for _ in range(size)]
+    for left, top, right, bottom, radius, colour in shapes:
+        left, top, right, bottom, radius = (v * size for v in (left, top, right, bottom, radius))
+        cx, cy, hx, hy = (left + right) / 2, (top + bottom) / 2, (right - left) / 2 - radius, (bottom - top) / 2 - radius
+        for y in range(max(0, int(top) - 1), min(size, int(bottom) + 2)):
+            for x in range(max(0, int(left) - 1), min(size, int(right) + 2)):
+                # distance to the rounded rectangle's edge gives a soft, one pixel wide border
+                dx, dy = max(abs(x + .5 - cx) - hx, 0), max(abs(y + .5 - cy) - hy, 0)
+                cover = min(1, max(0, radius - (dx * dx + dy * dy) ** .5 + .5))
+                if cover:
+                    rows[y][x] = bytes(round(o + (c - o) * cover) for o, c in zip(rows[y][x], colour))
+    raw = b"".join(b"\0" + b"".join(row) for row in rows)
 
     def chunk(kind, data):
         return (struct.pack(">I", len(data)) + kind + data
                 + struct.pack(">I", zlib.crc32(kind + data)))
 
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    drawn[size] = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+                   + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    return drawn[size]
 
 
+drawn = {}
 ICONS = {"/icon-192.png": 192, "/icon-512.png": 512, "/apple-touch-icon.png": 180}
 MANIFEST = {"name": "SoundTouch presets", "short_name": "SoundTouch", "start_url": "/",
             "display": "standalone", "background_color": "#163B50", "theme_color": "#163B50",

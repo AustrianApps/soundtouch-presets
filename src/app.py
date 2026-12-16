@@ -193,18 +193,52 @@ def playing_preset(host):
     return None
 
 
-def toggle_preset(host, i):
-    """Plays preset i on the speaker, or stops it when it is what plays now. -> the preset that plays afterwards."""
+keying = threading.Lock()  # one play or stop command at a time
+asked = {}  # speaker address -> [number of the last play or stop command, when a station was last started]
+
+
+def play_preset(host, i):
     if i not in range(1, 7):
         raise ValueError("invalid preset number %r" % i)
-    if playing_preset(host) == i:
-        press(host, "PAUSE")
-        return None
     if not any(p.get("id") == str(i) and p.find("ContentItem") is not None
                for p in ET.fromstring(api(host, "/presets")).findall("preset")):
         raise ValueError("preset %d is empty" % i)
-    press(host, "PRESET_%d" % i)
-    return i
+    with keying:
+        asked[host] = [asked.get(host, [0])[0] + 1, time.time()]
+        press(host, "PRESET_%d" % i)
+
+
+def stop_playing(host):
+    """Stops what plays, unless a newer command comes in.
+
+    The speaker ignores the key while a station is still loading, and for a moment after a preset key it
+    still reports what was before. So the key is pressed whenever it plays, until it has come to rest.
+    """
+    with keying:
+        mine, started = asked.get(host, [0, 0])
+        asked[host] = [mine + 1, started]
+    mine += 1
+
+    def done():
+        with keying:
+            if asked[host][0] != mine:
+                return True
+            status = ET.fromstring(api(host, "/now_playing")).findtext("playStatus")
+            if status == "PLAY_STATE":
+                press(host, "PAUSE")
+            return status not in ("PLAY_STATE", "BUFFERING_STATE") and time.time() - started > 2
+
+    def insist():
+        try:
+            for _ in range(60):
+                time.sleep(0.25)
+                if done():
+                    return
+        except Exception as e:
+            log("could not stop the speaker:", e)
+
+    if not done():
+        threading.Thread(target=insist, daemon=True).start()
 
 
 def get_volume(host):
@@ -911,7 +945,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.bose():
             return
         path = self.path.split("?")[0]
-        if path not in ("/api/setup", "/api/sync", "/api/catchup", "/api/volume") and not path.startswith(("/api/preset/", "/api/play/")):
+        if path not in ("/api/setup", "/api/sync", "/api/catchup", "/api/volume", "/api/stop") and not path.startswith(("/api/preset/", "/api/play/")):
             return self.reply(404, {"error": "not found"})
         try:
             sp = self.speaker()
@@ -925,7 +959,12 @@ class Handler(BaseHTTPRequestHandler):
                                "and press the button again.")
                 return self.reply(200, {"rebooting": set_up(sp["host"], base)})
             if path.startswith("/api/play/"):
-                return self.reply(200, {"playing": toggle_preset(sp["host"], int(path.rsplit("/", 1)[1]))})
+                i = int(path.rsplit("/", 1)[1])
+                play_preset(sp["host"], i)
+                return self.reply(200, {"playing": i})
+            if path == "/api/stop":
+                stop_playing(sp["host"])
+                return self.reply(200, {"playing": None})
             if path == "/api/volume":
                 volume = json.loads(body).get("volume")
                 set_volume(sp["host"], volume)

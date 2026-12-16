@@ -399,7 +399,7 @@ function art(image, name, blank = '–') {
   return box;
 }
 
-let last = {};
+let last = {}, drawn = '', holding;
 function render(state) {
   const heard = 'volume' in state;  // only what the speaker just reported moves the dot, not a remembered level
   state = last = { ...last, ...state };  // a partial update (after the offline check) keeps the rest
@@ -453,37 +453,41 @@ function render(state) {
     $('status').className = 'error';
     $('status').textContent = t('notStoredOn', { names: state.syncFailed.join(', ') });
   }
-  $('presets').replaceChildren(...presets.map(p => {
-    const tile = el('button', 'preset' + (p.name ? '' : ' blank'));
-    tile.ariaLabel = t(p.name ? 'playPreset' : 'changePreset', { id: p.id, name: p.name || t('empty') });
-    hold(tile, p);
-    if (p.id === state.playing) {
-      tile.classList.add('playing');
-      tile.ariaLabel += ` (${t('playing')})`;
-    }
-    const box = art(p.image, p.name, '+');
-    box.append(el('span', 'num', p.id));
-    tile.append(box, el('div', 'label' + (p.name ? '' : ' empty'), p.name || t('empty')));
-    tile.title = p.other ? t('otherSource', { name: p.name, source: p.other.toLowerCase() }) : p.name;
-    const h = health[p.id];
-    if (h && h.url === p.url && h.error) {
-      tile.classList.add('broken');
-      tile.title = t('isOffline', { name: p.name, error: h.error });
-      tile.ariaLabel += ` (${t('offline')})`;
-    }
-    return tile;
-  }));
+  // the keys are only built anew when their stations changed: a key replaced under a finger loses the tap
+  const stations = JSON.stringify(presets);
+  if (stations !== drawn) {
+    drawn = stations;
+    clearTimeout(holding);
+    $('presets').replaceChildren(...presets.map(p => {
+      const tile = el('button', 'preset' + (p.name ? '' : ' blank'));
+      hold(tile, p);
+      const box = art(p.image, p.name, '+');
+      box.append(el('span', 'num', p.id));
+      tile.append(box, el('div', 'label' + (p.name ? '' : ' empty'), p.name || t('empty')));
+      return tile;
+    }));
+  }
+  presets.forEach((p, i) => {
+    const tile = $('presets').children[i], h = health[p.id];
+    const playing = p.id === state.playing, broken = !!(h && h.url === p.url && h.error);
+    tile.classList.toggle('playing', playing);
+    tile.classList.toggle('broken', broken);
+    tile.ariaLabel = t(p.name ? 'playPreset' : 'changePreset', { id: p.id, name: p.name || t('empty') })
+      + (playing ? ` (${t('playing')})` : '') + (broken ? ` (${t('offline')})` : '');
+    tile.title = broken ? t('isOffline', { name: p.name, error: h.error })
+      : p.other ? t('otherSource', { name: p.name, source: p.other.toLowerCase() }) : p.name;
+  });
 }
 
 // like the speaker's own buttons: a tap plays the station, or stops it when it plays; holding a key changes its station
 function hold(tile, p) {
-  let timer, held = false, at = null;
-  const cancel = () => clearTimeout(timer);
+  let held = false, at = null;
+  const cancel = () => clearTimeout(holding);
   tile.onpointerdown = e => {
     cancel();
     held = false;
     at = [e.clientX, e.clientY];
-    timer = setTimeout(() => { held = true; navigator.vibrate?.(15); openPicker(p, tile); }, 500);
+    holding = setTimeout(() => { held = true; navigator.vibrate?.(15); openPicker(p, tile); }, 500);
   };
   tile.onpointermove = e => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10) cancel(); };
   tile.onpointerup = tile.onpointerleave = tile.onpointercancel = cancel;
@@ -508,16 +512,38 @@ function showEdit() {
   $('editKey').onclick = () => openPicker(presets[at], $('presets').children[at]);
 }
 
-async function toggle(p) {
-  try {
-    const { playing } = await call(`/api/play/${p.id}${who()}`, { method: 'POST' });
-    if (playing !== p.id) chosen = null;  // stopped: the hint is back
-    render({ playing });
-    const flash = el('span', 'flash');
-    flash.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${playing === p.id ? 'M8 5v14l11-7z' : 'M6 5h4v14H6zM14 5h4v14h-4z'}"/></svg>`;
-    document.body.append(flash);
-    setTimeout(() => flash.remove(), 900);
-  } catch (err) { $('status').className = 'error'; $('status').textContent = err.message; }
+// the key lights up at once; one request at a time, and of the taps made meanwhile only the newest goes out: the last key wins
+let wish, asking = false, asked = 0;
+const busy = () => asking || Date.now() - asked < 5000;  // what the speaker reports lags behind for a moment
+function toggle(p) {
+  wish = last.playing === p.id ? null : p.id;
+  if (!wish) chosen = null;  // stopped: the hint is back
+  render({ playing: wish });
+  const flash = el('span', 'flash');
+  flash.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${wish ? 'M8 5v14l11-7z' : 'M6 5h4v14H6zM14 5h4v14h-4z'}"/></svg>`;
+  document.body.append(flash);
+  setTimeout(() => flash.remove(), 900);
+  ask();
+}
+async function ask() {
+  if (asking) return;
+  asking = true;
+  for (let told; wish !== undefined;) {
+    const want = wish;
+    wish = undefined;
+    if (want === told) continue;
+    try {
+      await call((want ? `/api/play/${want}` : '/api/stop') + who(), { method: 'POST' });
+      told = want;
+    } catch (err) {
+      if (wish !== undefined) continue;
+      $('status').className = 'error';
+      $('status').textContent = err.message;
+      call('/api/playing' + who()).then(({ playing }) => { if (!asking) render({ playing }); }).catch(() => {});
+    }
+    asked = Date.now();
+  }
+  asking = false;
 }
 
 let volume = null, dim;
@@ -1041,7 +1067,7 @@ function load(scan) {
     .then(state => {
       // remembered so the next visit shows the keys at once, before the speaker has answered
       try { localStorage.state = JSON.stringify({ ...state, setup: undefined, playing: undefined }); } catch {}
-      render({ loading: false, syncFailed: [], syncedFrom: '', ...state });
+      render({ loading: false, syncFailed: [], syncedFrom: '', ...state, ...(busy() ? { playing: last.playing } : {}) });
     })
     .then(catchUp)
     .then(check)
@@ -1049,8 +1075,8 @@ function load(scan) {
 }
 // the speaker's own buttons and other remotes change what plays, so the mark is looked up again now and then
 setInterval(() => {
-  if (document.hidden || $('picker').open || !speaker) return;
-  call('/api/playing' + who()).then(({ playing }) => { if (playing === last.playing) return; if (!playing) chosen = null; render({ playing }); }).catch(() => {});
+  if (document.hidden || $('picker').open || !speaker || busy()) return;
+  call('/api/playing' + who()).then(({ playing }) => { if (busy() || playing === last.playing) return; if (!playing) chosen = null; render({ playing }); }).catch(() => {});
 }, 10000);
 // first paint without waiting: the keys as they were last time, else six empty keys
 let remembered = null;

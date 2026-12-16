@@ -24,7 +24,7 @@ description: |
   public-url: address under which the speaker reaches this service, plain http.
   Set it if you only open the page through an https reverse proxy.
   country: two-letter country code for the station picker's start page.
-version: "1.4.0"
+version: "1.5.0"
 license: MIT
 website: https://github.com/AustrianApps/soundtouch-presets
 source-code: https://github.com/AustrianApps/soundtouch-presets

@@ -111,7 +111,7 @@ Start it in the same folder:
 docker compose up -d
 ```
 
-To decide yourself when to update, use a version tag such as `:1.5.0` (or `:1` for the newest 1.x) instead of `:latest`. Versions are listed under [Releases](https://github.com/AustrianApps/soundtouch-presets/releases).
+To decide yourself when to update, use a version tag such as `:1.5.1` (or `:1` for the newest 1.x) instead of `:latest`. Versions are listed under [Releases](https://github.com/AustrianApps/soundtouch-presets/releases).
 
 ## Settings
 

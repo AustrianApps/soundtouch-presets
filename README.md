@@ -105,7 +105,9 @@ services:
     ports:
       - "8423:8080"   # host:container, change only the first number if 8423 is taken
     volumes:
-      - soundtouch-presets:/data   # only used for Spotify presets
+      # Only used for Spotify presets. Docker creates this volume by itself on the
+      # first start (see "docker volume ls", usually under /var/lib/docker/volumes/).
+      - soundtouch-presets:/data
 
 volumes:
   soundtouch-presets:

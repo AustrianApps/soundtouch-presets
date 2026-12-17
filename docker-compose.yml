@@ -9,6 +9,9 @@ services:
       # second number is the port inside the container and must stay 8080.
       - "8423:8080"
     # Only used for Spotify presets: keeps the Spotify login across updates.
+    # Docker creates this storage by itself on the first start, nothing to
+    # prepare. It is a Docker volume, not a folder next to this file: see
+    # "docker volume ls", usually under /var/lib/docker/volumes/.
     volumes:
       - soundtouch-presets:/data
     # Everything below is optional. Speakers are found automatically, and the

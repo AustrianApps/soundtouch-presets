@@ -39,6 +39,8 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape, quoteattr
 
+import folgen
+
 # Optional: speaker address(es), comma separated. Without it the network is scanned.
 SPEAKER_HOSTS = [h.strip() for h in os.environ.get("SPEAKER_HOST", "").split(",") if h.strip()]
 PORT = int(os.environ.get("PORT", "8080"))
@@ -321,7 +323,7 @@ def save_preset(host, i, wanted):
     url = str(wanted.get("url", "")).strip()
     image = str(wanted.get("image", "")).strip()
     if wanted.get("spotify"):
-        return save_spotify_preset(host, i, str(wanted["spotify"]))
+        return save_spotify_preset(host, i, str(wanted["spotify"]), str(wanted.get("mode", "")))
     if not url:
         api(host, "/removePreset", '<preset id="%d"></preset>' % i)
         log("cleared preset", i)
@@ -429,7 +431,8 @@ def migrate_presets(host):
 # ---------- Spotify ----------
 
 # The stored login: client_id, refresh_token, user, name, since, hosts; "expired" once Spotify refuses it.
-# "places" is where each playlist was left: playlist -> {"start", "track", "ms"}.
+# "places" is where each playlist was left: playlist -> {"start", "track", "ms", "heard"}.
+# "modes" is what a preset with episodes plays when pressed: playlist -> "continue", "next" or "random".
 spotify = {}
 access = {"token": "", "until": 0.0}
 pending = {}  # state -> (client id, verifier) of the login in progress
@@ -556,11 +559,84 @@ def spotify_find(q):
         return {"found": spotify_famous(), "famous": True}
     if not spotify.get("refresh_token"):
         raise Told("spotifySearch", "Searching needs the Spotify login.")
-    return {"found": spotify_search(q)}
+    found = spotify_search(q)
+    with ThreadPoolExecutor(6) as pool:
+        for item, n in zip(found, pool.map(lambda f: len(spotify_folgen(f["uri"])), found)):
+            item["folgen"] = n
+    return {"found": found}
 
 
-def save_spotify_preset(host, i, link):
+listed = {}  # playlist or album -> (when read, its tracks, whether more than the first 100 were asked for)
+
+
+def spotify_shown(uri):
+    """The first 100 tracks, as Spotify shows them to anyone."""
+    req = urllib.request.Request("https://open.spotify.com/embed/%s/%s" % tuple(uri.split(":")[1:]),
+                                 headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', r.read().decode("utf-8", "replace"), re.S)
+    entity = json.loads(m.group(1))["props"]["pageProps"]["state"]["data"]["entity"]
+    return [{"name": t.get("title") or "", "uri": t.get("uri") or "", "ms": t.get("duration") or 0}
+            for t in entity.get("trackList") or []]
+
+
+def spotify_all(uri):
+    out, path = [], "/%ss/%s/tracks?limit=50" % tuple(uri.split(":")[1:])
+    while path:
+        page = json.loads(spotify_api("GET", path))
+        for item in page.get("items") or []:
+            t = item.get("track") or item.get("item") or item  # an album lists the tracks themselves
+            if t.get("uri"):
+                out.append({"name": t.get("name") or "", "uri": t["uri"], "ms": t.get("duration_ms") or 0})
+        path = (page.get("next") or "").replace("https://api.spotify.com/v1", "")
+    return out
+
+
+def spotify_tracks(uri, whole=False):
+    """The tracks of a playlist or album: all of them with whole, which takes the login, else the first 100."""
+    had = listed.get(uri)
+    if had and time.time() - had[0] < 6 * 3600 and (had[2] or not whole):
+        return had[1]
+    tracks = None
+    if whole and spotify.get("refresh_token"):
+        try:
+            tracks = spotify_all(uri)
+        except Told:
+            raise
+        except Exception as e:
+            log("Spotify does not list", uri, "(%s), taking its first 100 tracks" % e)
+    if tracks is None:
+        tracks = spotify_shown(uri)
+    listed[uri] = (time.time(), tracks, whole or len(tracks) < 100)
+    return tracks
+
+
+def spotify_folgen(uri, whole=False):
+    try:
+        return folgen.detect(spotify_tracks(uri, whole))
+    except Exception:
+        return []
+
+
+def folge(uri, mode, track, place):
+    """(track, ms) a preset with episodes starts at when pressed, or None when it is not made of them."""
+    tracks = spotify_tracks(uri, True)
+    uris = [t["uri"] for t in tracks]
+    found = folgen.detect(tracks)
+    if not found or track not in uris[:1]:
+        return None
+    state = {"uri": place.get("track"), "ms": place.get("ms", 0), "heard": place.get("heard", [])}
+    i, ms = folgen.start(found, uris, mode, state)
+    place["heard"] = state["heard"]
+    return uris[i], ms
+
+
+def save_spotify_preset(host, i, link, mode=""):
     found = spotify_lookup(link)
+    if mode in folgen.MODES and spotify.get("refresh_token"):
+        with lock:
+            spotify.setdefault("modes", {})[found["uri"]] = mode
+            keep()
     account = spotify_account(host)
     if not account and spotify.get("refresh_token"):
         speaker_login(host)
@@ -622,9 +698,9 @@ def spotify_finish(answer):
     with urllib.request.urlopen(req, timeout=10) as r:
         me = json.load(r)
     with lock:
-        hosts, places = spotify.get("hosts", []), spotify.get("places", {})
+        hosts, places, modes = spotify.get("hosts", []), spotify.get("places", {}), spotify.get("modes", {})
         spotify.clear()
-        spotify.update(places=places, client_id=client_id, refresh_token=tok["refresh_token"], user=me["id"],
+        spotify.update(places=places, modes=modes, client_id=client_id, refresh_token=tok["refresh_token"], user=me["id"],
                        name=me.get("display_name") or me["id"], since=time.time(), hosts=hosts)
         access.update(token=tok["access_token"], until=time.time() + tok.get("expires_in", 3600) - 300)
         keep()
@@ -691,6 +767,8 @@ def spotify_keeper():
                     continue
                 watched[host] = uris
                 mine.append(host)
+                for uri in uris:
+                    spotify_folgen(uri, True)  # read ahead: a pressed preset must not wait for it
                 user = zc(host).get("activeUser")
                 playing = ET.fromstring(api(host, "/now_playing")).get("source") == "SPOTIFY"
                 # the login handed over lasts an hour; renew it while nothing is playing
@@ -748,17 +826,28 @@ def resume(host):
         current[host] = uri
         if seconds > 15:
             return
-        if place and place["start"] == track and (place["track"] != track or place["ms"] > 20000):
+        mode = spotify.get("modes", {}).get(uri, "continue")
+        to, fresh = None, dict(place or {})
+        if mode != "continue":
+            try:
+                to = folge(uri, mode, track, fresh)
+            except Exception as e:
+                log("could not read the episodes of", uri, e)
+        if to:
+            places[uri] = dict(fresh, start=track, track=to[0], ms=to[1])
+        elif place and place["start"] == track and (place["track"] != track or place["ms"] > 20000):
+            to = place["track"], place["ms"]
+        else:
+            places[uri] = {"start": track, "track": track, "ms": 0}
+        if to and to != (track, 0):
             settle[host] = time.time() + 8
             try:
                 spotify_api("PUT", "/me/player/play?device_id=" + zc(host)["deviceID"],
-                            {"context_uri": uri, "offset": {"uri": place["track"]}, "position_ms": place["ms"]})
-                log("preset on", host, "goes on where it was left:", place["track"])
+                            {"context_uri": uri, "offset": {"uri": to[0]}, "position_ms": to[1]})
+                log("preset on", host, "goes on with", to[0], "(%s)" % mode)
             except Exception as e:
-                log("could not go on where", uri, "was left:", e)
+                log("could not go on in", uri, "at", to[0], e)
                 places.pop(uri, None)
-        else:
-            places[uri] = {"start": track, "track": track, "ms": 0}
         return
     if place:
         place.update(track=track, ms=max(0, seconds - 3) * 1000)
@@ -1222,6 +1311,11 @@ class Handler(BaseHTTPRequestHandler):
             account = spotify_account(sp["host"])
         except Exception:
             account = None
+        for p in presets:
+            uri = spotify_uri(p["spotify"])
+            # only what is read already: the page does not wait for Spotify
+            if uri in listed and folgen.detect(listed[uri][1]):
+                p["folgen"] = spotify.get("modes", {}).get(uri, "continue")
         out["spotify"] = {"account": bool(account), "login": spotify.get("name", "") if spotify.get("refresh_token") else "",
                           "expired": bool(spotify.get("expired")), "client": spotify.get("client_id", ""),
                           # Spotify ends a login 180 days after it was given, used or not

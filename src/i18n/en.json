@@ -124,5 +124,11 @@
   "err.spotifyDown": "Spotify not reachable: {detail}",
   "spotifyPopular": "Popular playlists",
   "spotifyNone": "Nothing found. Try another name.",
-  "err.spotifySearch": "Searching needs the Spotify login."
+  "err.spotifySearch": "Searching needs the Spotify login.",
+  "folgen": "Episodes",
+  "folgenTitle": "“{name}” is made of episodes",
+  "folgenText": "What should the preset button play each time it is pressed?",
+  "folgenContinue": "Continue where it stopped",
+  "folgenNext": "The next episode",
+  "folgenRandom": "A random episode"
 }

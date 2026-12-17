@@ -199,10 +199,17 @@
   #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: #8883; outline: 0; }
   #qr, #sync { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
         background: var(--raised); color: inherit; box-shadow: 0 8px 32px #0006; }
-  #qr::backdrop, #sync::backdrop, #spotify::backdrop { background: #0008; }
+  #qr::backdrop, #sync::backdrop, #spotify::backdrop, #folgen::backdrop { background: #0008; }
   #spotify { border: 0; border-radius: 16px; padding: 20px; width: min(440px, calc(100vw - 32px)); background: var(--raised);
              color: inherit; box-shadow: 0 8px 32px #0006; font-size: .9rem; }
-  #spotify h2 { font-size: 1.1rem; margin: 0 0 14px; }
+  #spotify h2, #folgen h2 { font-size: 1.1rem; margin: 0 0 14px; }
+  #folgen { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
+            background: var(--raised); color: inherit; box-shadow: 0 8px 32px #0006; }
+  #folgen p { margin: 12px 0 8px; font-size: .9rem; }
+  #folgen .plain { display: block; width: 100%; margin-top: 8px; }
+  #folgen .plain[aria-pressed=true] { border-color: var(--accent); }
+  button.tag { border: 0; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  button.tag svg { width: 12px; height: 12px; fill: currentColor; }
   #spotify ol { padding-left: 20px; margin: 0 0 14px; }
   #spotify li { margin-bottom: 12px; }
   #spotify code { display: block; margin-top: 4px; overflow-wrap: anywhere; user-select: all; }
@@ -281,6 +288,14 @@
   <h2 id="syncTitle" data-t="syncTitle"></h2>
   <p id="syncText"></p>
   <button class="plain" id="syncOk" data-t="ok"></button>
+</dialog>
+
+<dialog id="folgen" aria-labelledby="folgenTitle">
+  <h2 id="folgenTitle"></h2>
+  <p data-t="folgenText"></p>
+  <button class="plain" value="continue" data-t="folgenContinue"></button>
+  <button class="plain" value="next" data-t="folgenNext"></button>
+  <button class="plain" value="random" data-t="folgenRandom"></button>
 </dialog>
 
 <dialog id="spotify" aria-labelledby="spotifyTitle">
@@ -766,6 +781,14 @@ function showPicker(p, from) {
     try { host = new URL(p.url).host; } catch {}
     now.append(what('div', p, p.spotify ? 'Spotify' : host || (p.other || '').toLowerCase()), el('span', 'tag', t('current')));
     if (p.url) now.append(listenButton(p));
+    if (p.folgen) {
+      const tag = el('button', 'tag', t('folgen'));
+      tag.type = 'button';
+      tag.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>');
+      tag.title = t('folgen' + p.folgen[0].toUpperCase() + p.folgen.slice(1));
+      tag.onclick = async () => { const mode = await askFolgen(p.name, p.folgen); if (mode && mode !== p.folgen) store({ spotify: p.spotify, mode }); };
+      now.append(tag);
+    }
   } else now.append(el('span', 'blank'), el('span', 'meta', t('presetEmpty', { id: p.id })));
   $('current').replaceChildren(now);
   $('picker').showModal();
@@ -811,8 +834,13 @@ async function spotifyLook() {
     pick.type = 'button';
     pick.onclick = () => confirmBox(t('saveQuestion', { name: s.name, id: editing.id }),
       editing.name ? t('replaces', { name: editing.name }) : t('emptyNow', { id: editing.id }), t('save'), false, null,
-      () => store({ spotify: s.link }, $('confirmText')));
+      async () => {
+        // the button can only choose with the login, which is what moves the speaker to an episode
+        const mode = s.folgen && sp.login ? await askFolgen(s.name, 'continue') : '';
+        if (mode !== null) store({ spotify: s.link, mode }, $('confirmText'));
+      });
     row.append(pick);
+    if (s.folgen) row.append(el('span', 'tag', t('folgen')));
     return row;
   }));
 }
@@ -1108,6 +1136,19 @@ function syncItem() {
   return item;
 }
 $('sync').onclick = e => e.stopPropagation();
+
+// What the button of a preset made of episodes plays: continue, next or random; null when closed without choosing.
+function askFolgen(name, mode) {
+  const box = $('folgen');
+  $('folgenTitle').textContent = t('folgenTitle', { name });
+  for (const b of box.querySelectorAll('button')) b.ariaPressed = b.value === mode;
+  box.returnValue = '';
+  box.showModal();
+  return new Promise(done => {
+    box.onclick = e => { e.stopPropagation(); if (e.target.value || e.target === box) box.close(e.target.value || ''); };
+    box.onclose = () => done(box.returnValue || null);
+  });
+}
 $('syncOk').onclick = () => $('sync').close();
 // switching sync on copies the shown speaker's presets to all others at once
 async function syncAll() {

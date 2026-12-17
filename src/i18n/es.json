@@ -124,5 +124,11 @@
   "err.spotifyDown": "No se puede conectar con Spotify: {detail}",
   "spotifyPopular": "Playlists populares",
   "spotifyNone": "No se ha encontrado nada. Prueba con otro nombre.",
-  "err.spotifySearch": "Para buscar hace falta la sesión de Spotify."
+  "err.spotifySearch": "Para buscar hace falta la sesión de Spotify.",
+  "folgen": "Episodios",
+  "folgenTitle": "«{name}» está formada por episodios",
+  "folgenText": "¿Qué debe reproducir el botón de preset cada vez que lo pulses?",
+  "folgenContinue": "Seguir donde se quedó",
+  "folgenNext": "El siguiente episodio",
+  "folgenRandom": "Un episodio al azar"
 }

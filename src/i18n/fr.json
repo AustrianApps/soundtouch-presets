@@ -124,5 +124,11 @@
   "err.spotifyDown": "Spotify injoignable : {detail}",
   "spotifyPopular": "Playlists populaires",
   "spotifyNone": "Rien trouvé. Essayez un autre nom.",
-  "err.spotifySearch": "La recherche nécessite la connexion Spotify."
+  "err.spotifySearch": "La recherche nécessite la connexion Spotify.",
+  "folgen": "Épisodes",
+  "folgenTitle": "« {name} » est composée d’épisodes",
+  "folgenText": "Que doit lire la touche de preset à chaque appui ?",
+  "folgenContinue": "Reprendre là où la lecture s’est arrêtée",
+  "folgenNext": "L’épisode suivant",
+  "folgenRandom": "Un épisode au hasard"
 }

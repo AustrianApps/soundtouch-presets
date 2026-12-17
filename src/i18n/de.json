@@ -124,5 +124,11 @@
   "err.spotifyDown": "Spotify nicht erreichbar: {detail}",
   "spotifyPopular": "Beliebte Playlists",
   "spotifyNone": "Nichts gefunden. Versuch einen anderen Namen.",
-  "err.spotifySearch": "Für die Suche braucht es die Spotify-Anmeldung."
+  "err.spotifySearch": "Für die Suche braucht es die Spotify-Anmeldung.",
+  "folgen": "Folgen",
+  "folgenTitle": "„{name}“ besteht aus Folgen",
+  "folgenText": "Was soll die Preset-Taste bei jedem Drücken spielen?",
+  "folgenContinue": "Dort weiter, wo es aufgehört hat",
+  "folgenNext": "Die nächste Folge",
+  "folgenRandom": "Eine zufällige Folge"
 }

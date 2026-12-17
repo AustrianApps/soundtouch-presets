@@ -30,7 +30,7 @@ Bose has shut down the cloud services behind its SoundTouch speakers. The speake
 It does one thing: **the physical preset buttons work again, as simply and as reliably as possible.**
 
 - The speaker plays the stations itself, the same way it did with Bose's servers. Nothing is pushed to the speaker from outside, so there is nothing that can get out of step or lock up the player.
-- Presets live on the speaker. The service stores nothing, has no database and no accounts.
+- Presets live on the speaker. The service stores nothing, has no database and no accounts. The one exception is optional: a Spotify login, if you want [Spotify presets](#spotify-presets).
 - Only one setting on the speaker is changed (where it looks up radio stations). Everything else stays as it was, including AirPlay, Spotify, Bluetooth and AUX.
 - One small container, no dependencies beyond Python's standard library.
 
@@ -42,6 +42,7 @@ It does one thing: **the physical preset buttons work again, as simply and as re
 - Station search with logos (via [radio-browser.info](https://www.radio-browser.info)), starting with the most popular stations of your country, with a row of genres to narrow it down
 - Listen to a station in the browser before choosing it; nothing is stored until you confirm
 - Any stream URL can be entered by hand (⋮ in the station list → **Custom stream URL**)
+- **Spotify playlists and albums** on a preset button, picked from a search like the stations, and a playlist goes on where it was left ([experimental](#spotify-presets))
 - https-only stations work too: the service relays them, because the speaker itself can only fetch plain http
 - Presets that have gone offline are marked on the page
 - Speakers on your network are found automatically
@@ -103,6 +104,11 @@ services:
     restart: unless-stopped
     ports:
       - "8423:8080"   # host:container, change only the first number if 8423 is taken
+    volumes:
+      - soundtouch-presets:/data   # only used for Spotify presets
+
+volumes:
+  soundtouch-presets:
 ```
 
 Start it in the same folder:
@@ -131,6 +137,29 @@ Where they are set:
 
 The web page itself may be put behind an https reverse proxy if you like. It has no login, so keep it inside your home network.
 
+## Spotify presets
+
+Experimental: tried on one SoundTouch Portable so far, [reports](#help-wanted-other-speakers) are welcome. It needs Spotify Premium and a speaker that knows your Spotify account, from the old SoundTouch app or because you have played to it from the Spotify app.
+
+Hold a key, switch to **Spotify** at the top and pick a playlist or album: the best-known playlists are listed, and the search finds the rest.
+
+The speaker plays Spotify itself, but it forgets its Spotify login whenever it restarts, and also when it stops playing Spotify. Bose's servers used to renew it; now the speaker only gets it back when someone picks it in the Spotify app. So that the buttons work without a phone, this service hands the login to the speaker instead. Menu (top right) → **Spotify** walks you through it, once:
+
+1. Create an app on [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) (free, your account needs Premium) with the Redirect URI `http://127.0.0.1:8423/spotify`, whatever port you use.
+2. Enter the app's Client ID on the page and log in to Spotify.
+3. The browser then shows a page that does not load. Copy its address and paste it into the page.
+
+What to know:
+
+- **Without this login** the well-known playlists can still be put on a button, but they only play while the speaker is logged in from the Spotify app, and there is no search.
+- **Going on where it was left:** the speaker always starts a preset at its first track, so the service notes where each preset's playlist was and tells Spotify to jump there. The first track can be heard for a moment.
+- **Six months:** Spotify ends such a login 180 days after it was given. The page tells you two weeks ahead; logging in again takes a minute.
+- **Storage:** the login is kept in the service's data folder (`/data` in the container). Without a volume there, as in the [compose text](#docker-manually), you log in again after every update.
+- **Speakers with a Spotify preset** are asked every few seconds what they play, and logged in again when needed. Speakers without one are left alone.
+- **One device at a time:** pressing the button stops Spotify elsewhere on the same account.
+- **Sync presets** leaves Spotify presets alone, since they belong to one speaker's Spotify account.
+- **Log out** in the same menu removes the stored login.
+
 ## How it works
 
 SoundTouch speakers look up internet radio through a service registry that used to be hosted by Bose. **Connect speaker** points that one address at this service (through the speaker's own service port) and restarts the speaker. From then on:
@@ -145,14 +174,14 @@ If the service is not running, the buttons show an error on the speaker and work
 
 ## Under the hood
 
-**Network.** The service reaches out to the internet for two things, and nothing else:
+**Network.** The service reaches out to the internet for two things, and with [Spotify presets](#spotify-presets) for Spotify, and nothing else:
 
 - **Station lists:** when you pick a station, it searches the free directory [radio-browser.info](https://www.radio-browser.info) and tells it which station was chosen, as that directory asks of its users.
 - **Radio streams:** it fetches a station's stream when a preset button is pressed, to pass it on to the speaker, and briefly when the page checks whether a preset is still on air.
 
 Everything else stays inside your home network: the page talks to the service, and the service talks to the speakers. There are no Bose servers involved, no accounts, no statistics and no update checks. Station logos on the page are loaded by your browser from the station's own address.
 
-**No stored data.** The service is stateless: it writes no files, has no database and needs no storage volume. Presets live on the speakers, and the page remembers the selected speaker and the sync switch in your browser. You can delete the container and start a fresh one without losing anything.
+**No stored data.** Unless you log in for [Spotify presets](#spotify-presets), the service is stateless: it writes no files, has no database and needs no storage volume. Presets live on the speakers, and the page remembers the selected speaker and the sync switch in your browser. You can delete the container and start a fresh one without losing anything.
 
 ## Undo
 

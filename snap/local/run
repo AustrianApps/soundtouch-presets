@@ -5,5 +5,5 @@ SPEAKER_HOST=$(snapctl get speaker-host)
 PUBLIC_URL=$(snapctl get public-url)
 COUNTRY=$(snapctl get country)
 export PORT="${PORT:-8423}" SPEAKER_HOST PUBLIC_URL COUNTRY
-export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DATA_DIR="$SNAP_DATA"
 exec /usr/bin/python3 "$SNAP/app/app.py"

@@ -114,6 +114,11 @@
   .find { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 0; border-bottom: 1px solid var(--soft); }
   .find input, .sheet input { font: inherit; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px;
                               background: var(--deep); color: inherit; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 16px 10px; padding: 3px; border-radius: 10px; background: var(--deep); }
+  .tabs button { height: 38px; border: 0; border-radius: 8px; background: transparent; font-size: .9rem; font-weight: 600; color: var(--muted); }
+  .tabs [aria-selected="true"] { background: var(--raised); color: inherit; }
+  #findSpotify { padding-bottom: 12px; }
+  #hint .plain { margin-left: 4px; padding: 4px 12px; color: inherit; }
   .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 12px; scrollbar-width: none; }
   .chips button { flex: none; height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line); background: transparent;
                   font-size: .9rem; font-weight: 600; }
@@ -194,7 +199,18 @@
   #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: #8883; outline: 0; }
   #qr, #sync { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
         background: var(--raised); color: inherit; box-shadow: 0 8px 32px #0006; }
-  #qr::backdrop, #sync::backdrop { background: #0008; }
+  #qr::backdrop, #sync::backdrop, #spotify::backdrop { background: #0008; }
+  #spotify { border: 0; border-radius: 16px; padding: 20px; width: min(440px, calc(100vw - 32px)); background: var(--raised);
+             color: inherit; box-shadow: 0 8px 32px #0006; font-size: .9rem; }
+  #spotify h2 { font-size: 1.1rem; margin: 0 0 14px; }
+  #spotify ol { padding-left: 20px; margin: 0 0 14px; }
+  #spotify li { margin-bottom: 12px; }
+  #spotify code { display: block; margin-top: 4px; overflow-wrap: anywhere; user-select: all; }
+  #spotify a { color: inherit; }
+  #spotify input { width: 100%; font: inherit; height: 44px; padding: 0 12px; margin: 6px 0; border: 1px solid var(--line);
+                   border-radius: 8px; background: var(--deep); color: inherit; }
+  #spotify .error { color: var(--danger); }
+  #spotify .plain { margin: 4px 8px 0 0; }
   #qr h2, #sync h2 { font-size: 1.1rem; margin: 0 0 14px; }
   #qr svg { display: block; width: 100%; height: auto; border-radius: 8px; }
   #qr p, #sync p { margin: 12px 0 16px; font-size: .9rem; overflow-wrap: anywhere; }
@@ -242,6 +258,10 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zM3 21h8v-8H3v8zm2-6h4v4H5v-4zM13 3v8h8V3h-8zm6 6h-4V5h4v4zM19 19h2v2h-2zM13 13h2v2h-2zM15 15h2v2h-2zM13 17h2v2h-2zM15 19h2v2h-2zM17 17h2v2h-2zM17 13h2v2h-2zM19 15h2v2h-2z"/></svg>
     <span data-t="qrCode"></span>
   </button>
+  <button role="menuitem" id="menuSpotify">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+    <span>Spotify</span>
+  </button>
   <a role="menuitem" href="https://github.com/AustrianApps/soundtouch-presets" target="_blank" rel="noopener">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
     <span data-t="help"></span>
@@ -261,6 +281,30 @@
   <h2 id="syncTitle" data-t="syncTitle"></h2>
   <p id="syncText"></p>
   <button class="plain" id="syncOk" data-t="ok"></button>
+</dialog>
+
+<dialog id="spotify" aria-labelledby="spotifyTitle">
+  <h2 id="spotifyTitle" data-t="spotifyTitle"></h2>
+  <div id="spotifyIn">
+    <p id="spotifyWho"></p>
+    <p data-t="spotifyIn"></p>
+    <button class="plain" id="spotifyOut" data-t="spotifyLogOut"></button>
+  </div>
+  <div id="spotifyOff">
+    <p data-t="spotifyWhy"></p>
+    <ol>
+      <li><span data-t="spotifyStep1"></span> <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" data-t="spotifyDashboard"></a>
+        <code id="spotifyRedirect"></code></li>
+      <li><span data-t="spotifyStep2"></span>
+        <input id="spotifyClient" data-t-placeholder="spotifyClientId" autocomplete="off" data-t-label="spotifyClientId">
+        <button class="plain" id="spotifyGo" data-t="spotifyLogIn"></button></li>
+      <li><span data-t="spotifyStep3"></span>
+        <input id="spotifyAnswer" placeholder="http://127.0.0.1:8423/spotify?code=…" autocomplete="off" data-t-label="spotifyStep3">
+        <button class="plain" id="spotifyFinish" data-t="spotifyFinish"></button></li>
+    </ol>
+  </div>
+  <p id="spotifyHint"></p>
+  <button class="plain" id="spotifyClose" data-t="close"></button>
 </dialog>
 
 <section id="sheet">
@@ -304,7 +348,14 @@
         <span data-t="clearPreset"></span>
       </button>
     </div>
-    <div class="find">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabRadio" data-t="radio"></button>
+      <button role="tab" id="tabSpotify">Spotify</button>
+    </div>
+    <div class="find" id="findSpotify" hidden>
+      <input id="sUrl" type="search" data-t-placeholder="spotifyPaste" autocomplete="off" data-t-label="spotifyPaste">
+    </div>
+    <div class="find" id="findRadio">
       <input id="q" type="search" data-t-placeholder="searchStations" autocomplete="off" data-t-label="searchStations">
       <div class="chips" id="chips"></div>
     </div>
@@ -453,6 +504,17 @@ function render(state) {
     $('status').className = 'error';
     $('status').textContent = t('notStoredOn', { names: state.syncFailed.join(', ') });
   }
+  const sp = state.spotify;
+  if (sp && !$('status').textContent && presets.some(p => p.spotify)) {
+    const days = Math.ceil((sp.until - Date.now() / 1000) / 86400);
+    const text = sp.expired ? t('spotifyExpired') : !sp.login ? t('spotifyUntilRestart')
+      : sp.problem ? t('spotifyProblem', { detail: sp.problem }) : sp.until && days < 15 ? tn('spotifyRunsOut', Math.max(days, 0)) : '';
+    if (text) {
+      const go = el('button', 'plain', t(sp.login && !sp.problem ? 'spotifyLogInAgain' : 'spotifySetUp'));
+      go.onclick = openSpotify;
+      $('status').append(text + ' ', go);
+    }
+  }
   // the keys are only built anew when their stations changed: a key replaced under a finger loses the tap
   const stations = JSON.stringify(presets);
   if (stations !== drawn) {
@@ -475,7 +537,7 @@ function render(state) {
     tile.ariaLabel = t(p.name ? 'playPreset' : 'changePreset', { id: p.id, name: p.name || t('empty') })
       + (playing ? ` (${t('playing')})` : '') + (broken ? ` (${t('offline')})` : '');
     tile.title = broken ? t('isOffline', { name: p.name, error: h.error })
-      : p.other ? t('otherSource', { name: p.name, source: p.other.toLowerCase() }) : p.name;
+      : p.other && !p.spotify ? t('otherSource', { name: p.name, source: p.other.toLowerCase() }) : p.name;
   });
 }
 
@@ -694,6 +756,7 @@ function showPicker(p, from) {
   genre = '';
   $('pickerTitle').textContent = t('preset', { id: p.id });
   $('q').value = '';
+  $('sUrl').value = '';
   $('clear').hidden = !p.name;
   closeLayers();
   chips();
@@ -701,13 +764,57 @@ function showPicker(p, from) {
   if (p.name) {
     let host = p.url;
     try { host = new URL(p.url).host; } catch {}
-    now.append(what('div', p, host || (p.other || '').toLowerCase()), el('span', 'tag', t('current')));
+    now.append(what('div', p, p.spotify ? 'Spotify' : host || (p.other || '').toLowerCase()), el('span', 'tag', t('current')));
     if (p.url) now.append(listenButton(p));
   } else now.append(el('span', 'blank'), el('span', 'meta', t('presetEmpty', { id: p.id })));
   $('current').replaceChildren(now);
   $('picker').showModal();
-  $('q').focus();
-  search();
+  setTab(p.spotify ? 'spotify' : 'radio');
+}
+
+let tab = 'radio';
+function setTab(to) {
+  tab = to;
+  $('tabRadio').ariaSelected = tab === 'radio';
+  $('tabSpotify').ariaSelected = tab === 'spotify';
+  $('findRadio').hidden = tab !== 'radio';
+  $('findSpotify').hidden = tab !== 'spotify';
+  if (tab === 'radio') { $('q').focus(); search(); } else { $('sUrl').focus(); spotifyLook(); }
+}
+
+// like the stations: the well-known playlists first, then what is searched for
+async function spotifyLook() {
+  const mine = ++seq, sp = last.spotify || {}, q = $('sUrl').value.trim(), hint = $('hint');
+  stopPreview();
+  hint.className = '';
+  $('sUrl').disabled = !sp.account;
+  if (!sp.account) { $('cards').replaceChildren(); return void (hint.textContent = t('spotifyNoAccount')); }
+  hint.textContent = t('loading');
+  let res;
+  try {
+    res = await call('/api/spotify?q=' + encodeURIComponent(q));
+  } catch (err) {
+    if (mine === seq) { hint.className = 'error'; hint.textContent = err.message; $('cards').replaceChildren(); }
+    return;
+  }
+  if (mine !== seq) return;
+  const found = res.found.filter(s => s.link !== editing.spotify);  // the preset's own playlist is the first row already
+  if (sp.login && !sp.problem) hint.textContent = res.famous ? t('spotifyPopular') : found.length ? tn('results', found.length, { q }) : t('spotifyNone');
+  else {
+    const go = el('button', 'plain', t('spotifySetUp'));
+    go.onclick = openSpotify;
+    hint.textContent = t('spotifyUntilRestart') + ' ';
+    hint.append(go);
+  }
+  $('cards').replaceChildren(...found.map(s => {
+    const row = el('div', 'row'), pick = what('button', s, [t('spotify.' + s.kind), s.by].filter(Boolean).join(' · '));
+    pick.type = 'button';
+    pick.onclick = () => confirmBox(t('saveQuestion', { name: s.name, id: editing.id }),
+      editing.name ? t('replaces', { name: editing.name }) : t('emptyNow', { id: editing.id }), t('save'), false, null,
+      () => store({ spotify: s.link }, $('confirmText')));
+    row.append(pick);
+    return row;
+  }));
 }
 
 async function search() {
@@ -817,10 +924,11 @@ async function store(preset, note = $('hint')) {
     closePicker(() => render(state), !$('confirm').hidden && $('confirmStation').querySelector('.art') || firstSquare());
     check();
     const now = state.presets.find(p => p.id === was.id);  // the keys themselves change a moment later, in the transition
-    // a preset of another source (Spotify, Bluetooth…) cannot be written back
-    if (!was.other && now && (now.url !== was.url || now.name !== was.name || now.image !== was.image))
-      offerUndo(now.url ? t('presetChanged', { id: was.id, name: now.name }) : t('presetCleared', { id: was.id }),
-        url, { name: was.name, url: was.url, image: was.image });
+    // a preset of another source (Bluetooth, AUX…) cannot be written back
+    const back = was.spotify ? { spotify: was.spotify } : was.other ? null : { name: was.name, url: was.url, image: was.image };
+    if (back && now && (now.url !== was.url || now.name !== was.name || now.image !== was.image || now.spotify !== was.spotify))
+      offerUndo(now.url || now.spotify ? t('presetChanged', { id: was.id, name: now.name }) : t('presetCleared', { id: was.id }),
+        url, back);
   } catch (err) { note.className = 'error'; note.textContent = err.message; }
 }
 
@@ -839,6 +947,9 @@ function offerUndo(text, url, was) {
 }
 
 $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
+$('sUrl').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(spotifyLook, 300); });
+$('tabRadio').onclick = () => setTab('radio');
+$('tabSpotify').onclick = () => setTab('spotify');
 $('close').onclick = () => closePicker();
 $('picker').addEventListener('close', closeLayers);
 // Escape closes what lies on top first
@@ -1028,6 +1139,40 @@ $('menuButton').onclick = e => { e.stopPropagation(); toggleMenu($('menu').hidde
 addEventListener('click', () => toggleMenu(false));
 addEventListener('keydown', e => { if (e.key === 'Escape') toggleMenu(false); });
 $('menuQr').onclick = () => showQr(location.origin);
+
+function openSpotify() {
+  const sp = last.spotify || {};
+  $('spotifyIn').hidden = !sp.login;
+  $('spotifyOff').hidden = !!sp.login;
+  $('spotifyWho').textContent = t('spotifyWho', { name: sp.login, date: new Date(sp.until * 1000).toLocaleDateString() });
+  $('spotifyRedirect').textContent = sp.redirect || '';
+  $('spotifyClient').value = sp.client || '';
+  $('spotifyAnswer').value = '';
+  $('spotifyHint').className = sp.problem ? 'error' : '';
+  $('spotifyHint').textContent = sp.problem ? t('spotifyProblem', { detail: sp.problem }) : '';
+  if (!$('spotify').open) $('spotify').showModal();
+}
+async function spotifyCall(path, body) {
+  $('spotifyHint').className = '';
+  $('spotifyHint').textContent = '';
+  try {
+    const state = await call('/api/spotify/' + path + who(), { method: 'POST', body: JSON.stringify(body || {}) });
+    if (state.presets) { render(state); openSpotify(); if ($('picker').open && tab === 'spotify') spotifyLook(); }
+    return state;
+  } catch (err) { $('spotifyHint').className = 'error'; $('spotifyHint').textContent = err.message; }
+}
+$('menuSpotify').onclick = openSpotify;
+$('spotifyGo').onclick = async () => {
+  const page = open('', '_blank');  // opened before waiting, or the browser blocks it
+  const res = await spotifyCall('login', { client: $('spotifyClient').value.trim() });
+  if (!page) { if (res) location.href = res.url; }
+  else if (res) page.location = res.url;
+  else page.close();
+};
+$('spotifyFinish').onclick = () => spotifyCall('finish', { answer: $('spotifyAnswer').value });
+$('spotifyOut').onclick = () => spotifyCall('logout');
+$('spotifyClose').onclick = () => $('spotify').close();
+$('spotify').onclick = e => { e.stopPropagation(); if (e.target === $('spotify')) $('spotify').close(); };
 $('qrClose').onclick = () => $('qr').close();
 $('qrPrint').onclick = () => print();
 $('qr').onclick = e => { if (e.target === $('qr')) $('qr').close(); };

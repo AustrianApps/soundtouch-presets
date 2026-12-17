@@ -8,6 +8,9 @@ services:
       # machine; if it is taken, change only that one, e.g. "9000:8080". The
       # second number is the port inside the container and must stay 8080.
       - "8423:8080"
+    # Only used for Spotify presets: keeps the Spotify login across updates.
+    volumes:
+      - soundtouch-presets:/data
     # Everything below is optional. Speakers are found automatically, and the
     # address the speaker uses for this service is taken from the address you
     # open the page at. Remove the "#" in front of "environment:" and of a line
@@ -24,3 +27,6 @@ services:
       # (two-letter code, e.g. AT, DE, US, GB). If you leave this line out, the
       # country of the browser's language setting is used.
       # COUNTRY: AT
+
+volumes:
+  soundtouch-presets:

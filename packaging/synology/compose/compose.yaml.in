@@ -5,3 +5,8 @@ services:
     restart: unless-stopped
     ports:
       - "8423:8080"
+    volumes:
+      - soundtouch-presets:/data
+
+volumes:
+  soundtouch-presets:

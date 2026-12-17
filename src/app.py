@@ -8,11 +8,17 @@ station, and when a preset button is pressed the speaker asks /station here for
 the stream. The speaker cannot fetch https, so it is always handed /stream/...,
 which relays the station. The speakers are the only storage.
 
+Spotify presets are different: the speaker plays them with its built-in Spotify
+player, which forgets its login on every reboot now that Bose no longer renews
+it. Once someone logs in to Spotify on the page, this service keeps that login
+(the only thing it stores, in DATA_DIR) and hands it to the speaker again.
+
 Speakers are found by scanning the home network the page is opened from, and the
 address the speaker should use for this service is taken from the address the
 page is opened at. SPEAKER_HOST and PUBLIC_URL override both.
 """
 import base64
+import hashlib
 import ipaddress
 import json
 import os
@@ -57,6 +63,12 @@ ORION = "/core02/svc-bmx-adapter-orion/prod/orion"
 STATION = "/station?data="
 # Presets written by the "ST Remote" app or earlier versions of this service.
 LEGACY = "stremote://radio?url="
+# Folder for the Spotify login; nothing is written unless someone logs in.
+DATA = os.path.join(os.environ.get("DATA_DIR", "/data"), "spotify.json")
+# Spotify only redirects to https or to this machine, so the browser ends up at an
+# address that usually does not load, and the user pastes it back into the page.
+SPOTIFY_REDIRECT = "http://127.0.0.1:8423/spotify"
+SPOTIFY_LINK = re.compile(r"(?:open\.spotify\.com/(?:intl-\w+/)?|spotify:)(playlist|album)[/:]([0-9A-Za-z]{22})")
 
 
 def log(*a):
@@ -65,9 +77,9 @@ def log(*a):
 
 class Told(ValueError):
     """An error the page has a text for in every language (i18n key err.<code>)."""
-    def __init__(self, code, text):
+    def __init__(self, code, text, detail=""):
         super().__init__(text)
-        self.code = code
+        self.code, self.detail = code, detail
 
 
 def page():
@@ -277,7 +289,7 @@ def parse_item(item):
 
 def get_presets(host):
     root = ET.fromstring(api(host, "/presets"))
-    slots = {i: {"id": i, "name": "", "url": "", "image": "", "other": "", "updated": 0} for i in range(1, 7)}
+    slots = {i: {"id": i, "name": "", "url": "", "image": "", "other": "", "spotify": "", "updated": 0} for i in range(1, 7)}
     for p in root.findall("preset"):
         i = int(p.get("id", "0"))
         if i not in slots:
@@ -288,7 +300,7 @@ def get_presets(host):
         if url is not None:
             slots[i].update(name=name, url=url, legacy=source == "legacy")
         else:
-            slots[i].update(name=name or "?", other=source)
+            slots[i].update(name=name or "?", other=source, spotify=spotify_link(p.find("ContentItem")))
     return [slots[i] for i in range(1, 7)]
 
 
@@ -308,6 +320,8 @@ def save_preset(host, i, wanted):
     name = str(wanted.get("name", "")).strip()[:60]
     url = str(wanted.get("url", "")).strip()
     image = str(wanted.get("image", "")).strip()
+    if wanted.get("spotify"):
+        return save_spotify_preset(host, i, str(wanted["spotify"]))
     if not url:
         api(host, "/removePreset", '<preset id="%d"></preset>' % i)
         log("cleared preset", i)
@@ -410,6 +424,356 @@ def migrate_presets(host):
         if p.get("legacy"):
             store_preset(host, p["id"], p["name"], p["url"], p["image"])
             log("converted preset", p["id"], p["name"])
+
+
+# ---------- Spotify ----------
+
+# The stored login: client_id, refresh_token, user, name, since, hosts; "expired" once Spotify refuses it.
+# "places" is where each playlist was left: playlist -> {"start", "track", "ms"}.
+spotify = {}
+access = {"token": "", "until": 0.0}
+pending = {}  # state -> (client id, verifier) of the login in progress
+primed = {}   # host -> when the speaker was last logged in
+refused = {}  # host -> why that did not work the last time
+watched = {}  # host -> the playlists and albums on its presets (set by spotify_keeper)
+current = {}  # host -> the preset playlist it plays right now
+settle = {}   # host -> until when what it reports still belongs to before a jump
+wake = threading.Event()
+lock = threading.Lock()
+
+try:
+    with open(DATA) as f:
+        spotify = json.load(f)
+except (OSError, ValueError):
+    pass
+
+
+def keep():
+    try:
+        os.makedirs(os.path.dirname(DATA), exist_ok=True)
+        with open(os.open(DATA + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(spotify, f)
+        os.replace(DATA + ".new", DATA)
+    except OSError as e:
+        raise Told("spotifyData", "The Spotify login cannot be saved. Give this service a folder it can write to at %s."
+                   % os.path.dirname(DATA), os.path.dirname(DATA))
+
+
+def spotify_uri(text):
+    m = SPOTIFY_LINK.search(text)
+    return "spotify:%s:%s" % m.groups() if m else ""
+
+
+def spotify_of(item):
+    """spotify:playlist:… or spotify:album:… that a ContentItem of the speaker stands for, else ''."""
+    if item is None or item.get("source") != "SPOTIFY":
+        return ""
+    loc = item.get("location") or ""
+    if loc.startswith("/playback/container/"):  # how the speaker itself writes it
+        try:
+            data = loc.rsplit("/", 1)[1]
+            loc = base64.b64decode(data + "=" * (-len(data) % 4)).decode()
+        except ValueError:
+            return ""
+    return spotify_uri(loc)
+
+
+def spotify_link(item):
+    """Address of the playlist or album a Spotify preset plays, else ''."""
+    uri = spotify_of(item)
+    return "https://open.spotify.com/%s/%s" % tuple(uri.split(":")[1:]) if uri else ""
+
+
+def spotify_account(host):
+    """(account, shown name) of the Spotify account the speaker plays with, else None."""
+    ready = [(s.get("sourceAccount") or "", s.text or "")
+             for s in ET.fromstring(api(host, "/sources")).findall("sourceItem")
+             if s.get("source") == "SPOTIFY" and s.get("status") == "READY"]
+    # "SpotifyConnectUserName" and the like stand for whoever is playing to the speaker
+    ready.sort(key=lambda a: a[0].startswith("Spotify") and a[0].endswith("UserName"))
+    return ready[0] if ready else None
+
+
+def spotify_lookup(link):
+    """Name and cover of the playlist or album behind a link, as Spotify tells anyone."""
+    uri = spotify_uri(link)
+    if not uri:
+        raise Told("spotifyLink", "That is not a link to a Spotify playlist or album.")
+    kind, sid = uri.split(":")[1:]
+    link = "https://open.spotify.com/%s/%s" % (kind, sid)
+    try:
+        with urllib.request.urlopen("https://open.spotify.com/oembed?" + urllib.parse.urlencode({"url": link}), timeout=10) as r:
+            found = json.load(r)
+    except urllib.error.HTTPError:
+        raise Told("spotifyLink", "That is not a link to a Spotify playlist or album.")
+    return {"uri": uri, "kind": kind, "link": link, "name": str(found.get("title") or "Spotify")[:60],
+            "image": str(found.get("thumbnail_url") or "")}
+
+
+# Spotify's own best-known playlists, shown before anything is searched for.
+FAMOUS = ("37i9dQZF1DXcBWIGoYBM5M", "37i9dQZF1DX0XUsuxWHRQd", "37i9dQZF1DWXRqgorJj26U", "37i9dQZF1DX4UtSsGT1Sbe",
+          "37i9dQZF1DX4sWSpwq3LiO", "37i9dQZF1DX10zKzsJ2jva", "37i9dQZF1DX4dyzvuaRJ0n", "37i9dQZF1DX4WYpdgoIcn6",
+          "37i9dQZF1DX1lVhptIYRda", "37i9dQZF1DWZeKCadgRdKQ", "37i9dQZF1DX4o1oenSJRJd", "37i9dQZF1DWWMOmoXKqHTD")
+famous = {"at": 0.0, "found": []}
+
+
+def spotify_famous():
+    if time.time() - famous["at"] > 86400 or not famous["found"]:
+        def look(sid):
+            try:
+                return dict(spotify_lookup("spotify:playlist:" + sid), by="Spotify")
+            except Exception:
+                return None
+        with ThreadPoolExecutor(6) as pool:
+            famous.update(at=time.time(), found=[f for f in pool.map(look, FAMOUS) if f])
+    return famous["found"]
+
+
+def spotify_search(q):
+    """Playlists and albums for a search text, Spotify's own playlists first, then in Spotify's order."""
+    req = urllib.request.Request(
+        "https://api.spotify.com/v1/search?" + urllib.parse.urlencode({"q": q, "type": "playlist,album", "limit": 10}),
+        headers={"Authorization": "Bearer " + spotify_access()})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        found = json.load(r)
+    out = []
+    for kind in ("playlist", "album"):
+        for n, item in enumerate((found.get(kind + "s") or {}).get("items") or []):
+            if not item or not item.get("id"):
+                continue  # Spotify leaves gaps for playlists it does not hand out
+            owner = item.get("owner") or {}
+            by = owner.get("display_name") or ", ".join(a.get("name", "") for a in item.get("artists") or [])
+            out.append((owner.get("id") != "spotify", n, kind == "album",
+                        {"uri": "spotify:%s:%s" % (kind, item["id"]), "kind": kind,
+                         "link": "https://open.spotify.com/%s/%s" % (kind, item["id"]), "name": str(item.get("name") or "")[:60],
+                         "image": ((item.get("images") or [{}])[0] or {}).get("url", ""), "by": by}))
+    return [o[3] for o in sorted(out, key=lambda o: o[:3])]
+
+
+def spotify_find(q):
+    """What the Spotify tab lists: the well-known playlists, or search results."""
+    if not q:
+        return {"found": spotify_famous(), "famous": True}
+    if not spotify.get("refresh_token"):
+        raise Told("spotifySearch", "Searching needs the Spotify login.")
+    return {"found": spotify_search(q)}
+
+
+def save_spotify_preset(host, i, link):
+    found = spotify_lookup(link)
+    account = spotify_account(host)
+    if not account and spotify.get("refresh_token"):
+        speaker_login(host)
+        account = spotify_account(host)
+    if not account:
+        raise Told("spotifyAccount", "This speaker has no Spotify account. Play something to it from the Spotify app, then try again.")
+    api(host, "/storePreset",
+        '<preset id="%d"><ContentItem source="SPOTIFY" type="uri" location=%s sourceAccount=%s '
+        'isPresetable="true"><itemName>%s</itemName><containerArt>%s</containerArt></ContentItem></preset>'
+        % (i, quoteattr(found["uri"]), quoteattr(account[0]), escape(found["name"]), escape(found["image"])))
+    log("stored preset", i, found["name"], found["uri"])
+    wake.set()
+
+
+def spotify_post(params):
+    req = urllib.request.Request("https://accounts.spotify.com/api/token",
+                                 data=urllib.parse.urlencode(params).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            why = json.load(e)
+        except ValueError:
+            why = {}
+        why = why.get("error_description") or why.get("error") or str(e)
+        raise Told("spotifyDenied", "Spotify did not allow the login: %s" % why, why)
+
+
+def spotify_authorize(client_id):
+    """Address of Spotify's login page for the user's own Spotify app."""
+    if not re.fullmatch(r"[0-9a-f]{32}", client_id):
+        raise Told("spotifyClient", "A Client ID has 32 characters: digits and the letters a to f.")
+    verifier = base64.urlsafe_b64encode(os.urandom(48)).decode().rstrip("=")
+    state = os.urandom(8).hex()
+    pending.clear()
+    pending[state] = (client_id, verifier)
+    return "https://accounts.spotify.com/authorize?" + urllib.parse.urlencode({
+        "client_id": client_id, "response_type": "code", "redirect_uri": SPOTIFY_REDIRECT, "state": state,
+        "scope": "streaming user-read-private user-read-playback-state user-modify-playback-state",
+        "code_challenge_method": "S256",
+        "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")})
+
+
+def spotify_finish(answer):
+    """Complete the login from the address Spotify sent the browser to."""
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(answer.strip()).query)
+    state = q.get("state", [""])[0]
+    if state not in pending:
+        raise Told("spotifyAnswer", "Paste the whole address the browser shows after the Spotify login. It starts with "
+                   + SPOTIFY_REDIRECT + "?code=", SPOTIFY_REDIRECT + "?code=")
+    if "code" not in q:
+        raise Told("spotifyDenied", "Spotify did not allow the login: %s" % q.get("error", ["?"])[0], q.get("error", ["?"])[0])
+    client_id, verifier = pending.pop(state)
+    tok = spotify_post({"grant_type": "authorization_code", "code": q["code"][0], "client_id": client_id,
+                        "redirect_uri": SPOTIFY_REDIRECT, "code_verifier": verifier})
+    req = urllib.request.Request("https://api.spotify.com/v1/me",
+                                 headers={"Authorization": "Bearer " + tok["access_token"]})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        me = json.load(r)
+    with lock:
+        hosts, places = spotify.get("hosts", []), spotify.get("places", {})
+        spotify.clear()
+        spotify.update(places=places, client_id=client_id, refresh_token=tok["refresh_token"], user=me["id"],
+                       name=me.get("display_name") or me["id"], since=time.time(), hosts=hosts)
+        access.update(token=tok["access_token"], until=time.time() + tok.get("expires_in", 3600) - 300)
+        keep()
+    log("Spotify login stored for", spotify["name"])
+    primed.clear()
+    wake.set()
+
+
+def spotify_access():
+    with lock:
+        if time.time() < access["until"]:
+            return access["token"]
+        try:
+            tok = spotify_post({"grant_type": "refresh_token", "refresh_token": spotify["refresh_token"],
+                                "client_id": spotify["client_id"]})
+        except Told as e:
+            log("Spotify no longer accepts the stored login:", e)
+            spotify.pop("refresh_token", None)
+            spotify["expired"] = True
+            keep()
+            raise
+        spotify["refresh_token"] = tok.get("refresh_token") or spotify["refresh_token"]
+        access.update(token=tok["access_token"], until=time.time() + tok.get("expires_in", 3600) - 300)
+        keep()
+        return access["token"]
+
+
+def zc(host, fields=None):
+    """The speaker's Spotify Connect port: its state, or with fields a command."""
+    req = urllib.request.Request("http://%s:8200/zc%s" % (host, "" if fields else "?action=getInfo"),
+                                 data=urllib.parse.urlencode(fields).encode() if fields else None)
+    with urllib.request.urlopen(req, timeout=8) as r:
+        return json.load(r)
+
+
+def speaker_login(host):
+    """Hand the speaker the stored Spotify login, as the Spotify app does when the speaker is picked there."""
+    done = zc(host, {"action": "addUser", "userName": spotify["user"], "blob": spotify_access(),
+                     "clientKey": "", "tokenType": "accesstoken"})
+    if done.get("status") != 101:
+        raise ValueError("the speaker refused the Spotify login (%s %s)" % (done.get("status"), done.get("statusString")))
+    time.sleep(2)
+    if not zc(host).get("activeUser"):
+        raise ValueError("the speaker did not take over the Spotify login")
+    primed[host] = time.time()
+    refused.pop(host, None)
+    log("logged speaker", host, "in to Spotify as", spotify["name"])
+
+
+def spotify_keeper():
+    """Keep speakers that have a Spotify preset logged in; they forget the login when they restart."""
+    while True:
+        wake.wait(30)
+        wake.clear()
+        if not spotify.get("refresh_token"):
+            continue
+        hosts = sorted({sp["host"] for sp in speakers.values()} | set(spotify.get("hosts", [])))
+        mine = []
+        for host in hosts:
+            try:
+                uris = {spotify_uri(p["spotify"]) for p in get_presets(host) if p["spotify"]}
+                if not uris:
+                    watched.pop(host, None)
+                    continue
+                watched[host] = uris
+                mine.append(host)
+                user = zc(host).get("activeUser")
+                playing = ET.fromstring(api(host, "/now_playing")).get("source") == "SPOTIFY"
+                # the login handed over lasts an hour; renew it while nothing is playing
+                if not user or (user == spotify["user"] and not playing and time.time() - primed.get(host, 0) > 2700):
+                    try:
+                        speaker_login(host)
+                    except urllib.error.HTTPError:
+                        if not user:
+                            raise
+                        primed[host] = time.time()  # it turns down a login it still has
+            except Told:
+                break
+            except Exception as e:
+                if refused.get(host) != str(e):
+                    log("Spotify login on", host, "failed:", e)
+                refused[host] = str(e)
+                primed.pop(host, None)
+        if mine != spotify.get("hosts", []) and all(h in mine for h in spotify.get("hosts", [])):
+            spotify["hosts"] = mine
+            try:
+                keep()
+            except ValueError:
+                pass
+
+
+def spotify_api(method, path, body=None):
+    req = urllib.request.Request("https://api.spotify.com/v1" + path, method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": "Bearer " + spotify_access(), "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.read()
+
+
+def resume(host):
+    """Note where a preset's playlist is, and when the preset is started again, go on from there.
+
+    The speaker always starts a preset at its first track, and that is how a start by preset is told
+    from one in the Spotify app, where any track may have been picked and must be left alone.
+    """
+    now = ET.fromstring(api(host, "/now_playing"))
+    uri = spotify_of(now.find("ContentItem")) if now.get("source") == "SPOTIFY" else ""
+    track = now.findtext("trackID") or ""
+    places = spotify.setdefault("places", {})
+    if uri not in watched.get(host, ()) or not track:
+        if current.pop(host, None):
+            wake.set()  # the speaker drops its login when it stops playing Spotify
+            with lock:
+                keep()
+        return
+    if now.findtext("playStatus") != "PLAY_STATE" or time.time() < settle.get(host, 0):
+        return
+    seconds = int(now.findtext("time") or 0)
+    place = places.get(uri)
+    if current.get(host) != uri:  # just started
+        current[host] = uri
+        if seconds > 15:
+            return
+        if place and place["start"] == track and (place["track"] != track or place["ms"] > 20000):
+            settle[host] = time.time() + 8
+            try:
+                spotify_api("PUT", "/me/player/play?device_id=" + zc(host)["deviceID"],
+                            {"context_uri": uri, "offset": {"uri": place["track"]}, "position_ms": place["ms"]})
+                log("preset on", host, "goes on where it was left:", place["track"])
+            except Exception as e:
+                log("could not go on where", uri, "was left:", e)
+                places.pop(uri, None)
+        else:
+            places[uri] = {"start": track, "track": track, "ms": 0}
+        return
+    if place:
+        place.update(track=track, ms=max(0, seconds - 3) * 1000)
+
+
+def spotify_resumer():
+    while True:
+        time.sleep(3)
+        if not spotify.get("refresh_token"):
+            continue
+        for host in list(watched):
+            try:
+                resume(host)
+            except Exception:
+                pass  # switched off, or busy starting
 
 
 # ---------- speaker service console (port 17000) ----------
@@ -854,6 +1218,15 @@ class Handler(BaseHTTPRequestHandler):
         out.update(id=sp["id"], speaker=sp["name"], type=sp["type"], host=sp["host"],
                    setup=setup["ok"], relay=setup["base"], presets=presets,
                    reached=reaches(sp["host"], setup["ours"]) if setup["ok"] else None)
+        try:
+            account = spotify_account(sp["host"])
+        except Exception:
+            account = None
+        out["spotify"] = {"account": bool(account), "login": spotify.get("name", "") if spotify.get("refresh_token") else "",
+                          "expired": bool(spotify.get("expired")), "client": spotify.get("client_id", ""),
+                          # Spotify ends a login 180 days after it was given, used or not
+                          "until": spotify["since"] + 180 * 86400 if spotify.get("since") else 0,
+                          "problem": refused.get(sp["host"], ""), "redirect": SPOTIFY_REDIRECT}
         return out
 
     def relay(self, head_only=False):
@@ -895,6 +1268,10 @@ class Handler(BaseHTTPRequestHandler):
         base = "http://" + self.headers["Host"] if self.headers.get("Host") else PUBLIC_URL
         if path == REGISTRY:
             self.reply(200, registry(base))
+            # asked when the speaker starts, which is when it has lost its Spotify login
+            if spotify.get("refresh_token") and not any(sp["host"] == self.client() for sp in speakers.values()):
+                probe(self.client())
+            wake.set()
         elif path == ORION + "/station":
             try:
                 self.reply(200, station(urllib.parse.parse_qs(query, keep_blank_values=True)["data"][0],
@@ -927,6 +1304,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, search_stations(q, country))
             except Exception as e:
                 self.reply(502, {"error": "Station search failed: %s" % e, "code": "search", "detail": str(e)})
+        elif self.path.startswith("/api/spotify?"):
+            try:
+                self.reply(200, spotify_find(self.query().get("q", [""])[0].strip()))
+            except ValueError as e:
+                self.reply(400, {"error": str(e), "code": getattr(e, "code", "")})
+            except Exception as e:
+                self.reply(502, {"error": "Spotify not reachable: %s" % e, "code": "spotifyDown", "detail": str(e)})
+        elif self.path.startswith("/spotify?"):
+            # only reached when the browser runs on the same machine as this service
+            try:
+                spotify_finish(self.path)
+                self.send_response(302)
+                self.send_header("Location", "/")
+                self.end_headers()
+            except Exception as e:
+                self.reply(400, ("Spotify login failed: %s" % e).encode(), "text/plain; charset=utf-8")
         elif self.path == "/manifest.webmanifest":
             self.reply(200, json.dumps(MANIFEST).encode(), "application/manifest+json")
         elif self.path in ICONS:
@@ -959,6 +1352,26 @@ class Handler(BaseHTTPRequestHandler):
         if self.bose():
             return
         path = self.path.split("?")[0]
+        if path.startswith("/api/spotify/"):
+            try:
+                if path == "/api/spotify/login":
+                    return self.reply(200, {"url": spotify_authorize(str(json.loads(body).get("client", "")).strip())})
+                if path == "/api/spotify/finish":
+                    spotify_finish(str(json.loads(body).get("answer", "")))
+                elif path == "/api/spotify/logout":
+                    with lock:
+                        hosts = spotify.get("hosts", [])
+                        spotify.clear()
+                        spotify.update(hosts=hosts)
+                        access.update(token="", until=0.0)
+                        keep()
+                else:
+                    return self.reply(404, {"error": "not found"})
+                return self.reply(200, self.state())
+            except ValueError as e:
+                return self.reply(400, {"error": str(e), "code": getattr(e, "code", ""), "detail": getattr(e, "detail", "")})
+            except Exception as e:
+                return self.reply(502, {"error": "Spotify not reachable: %s" % e, "code": "spotifyDown", "detail": str(e)})
         if path not in ("/api/setup", "/api/sync", "/api/catchup", "/api/volume", "/api/stop") and not path.startswith(("/api/preset/", "/api/play/")):
             return self.reply(404, {"error": "not found"})
         try:
@@ -998,12 +1411,12 @@ class Handler(BaseHTTPRequestHandler):
                 i, wanted = int(path.rsplit("/", 1)[1]), json.loads(body)
                 save_preset(sp["host"], i, wanted)
                 failed = []
-                if "sync" in self.query():
+                if "sync" in self.query() and not wanted.get("spotify"):
                     sync_on = True
                     failed = sync_preset(sp["host"], i, wanted)
                 self.reply(200, dict(self.state(), syncFailed=failed))
         except ValueError as e:
-            self.reply(400, {"error": str(e), "code": getattr(e, "code", "")})
+            self.reply(400, {"error": str(e), "code": getattr(e, "code", ""), "detail": getattr(e, "detail", "")})
         except Exception as e:
             self.unreachable(e)
 
@@ -1013,5 +1426,7 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
     threading.Thread(target=discover, args=([],), daemon=True).start()
     threading.Thread(target=keep_in_sync, daemon=True).start()
+    threading.Thread(target=spotify_keeper, daemon=True).start()
+    threading.Thread(target=spotify_resumer, daemon=True).start()
     log("web interface on port", PORT)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

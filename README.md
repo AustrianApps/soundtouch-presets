@@ -36,17 +36,22 @@ It does one thing: **the physical preset buttons work again, as simply and as re
 
 ## Features
 
-- Web page showing the six presets, laid out like the buttons on the speaker
-- The keys work like the speaker's own: **tap** one to play its station on the speaker, or to stop it; **hold** it to change its station. After a tap, an **Edit preset** button below the keypad opens the same station list
+### Main features
+
+- **A keypad like the speaker's:** a web page shows the six presets, laid out like the buttons on the speaker. **Tap** a key to play its station on the speaker, or to stop it; **hold** it to change its station. After a tap, an **Edit preset** button below the keypad opens the same station list
+- **Station search** with logos (via [radio-browser.info](https://www.radio-browser.info)), starting with the most popular stations of your country, with a row of genres to narrow it down
+- **Spotify playlists and albums** on a preset button, picked from a search like the stations, and a playlist goes on where it was left ([experimental](#spotify-presets))
+- **Radio plays by episode:** a Spotify playlist made of episodes, such as all the stories of a children's series, is marked in the search, and its button can play the next or a random episode at every press ([experimental](#spotify-presets))
+- **Several speakers:** one page manages them all. Switch between them in the menu (top right); each speaker keeps its own six presets, or switch on **Sync presets** in the menu to keep them the same on all speakers. A speaker that was switched off during a change is brought back in line the next time the page is opened, or within a day without it
+
+### More features
+
 - Volume: tap or drag along the grille below the keys. The orange dot shows the current level, from silent on the left to full on the right
-- Station search with logos (via [radio-browser.info](https://www.radio-browser.info)), starting with the most popular stations of your country, with a row of genres to narrow it down
 - Listen to a station in the browser before choosing it; nothing is stored until you confirm
 - Any stream URL can be entered by hand (⋮ in the station list → **Custom stream URL**)
-- **Spotify playlists and albums** on a preset button, picked from a search like the stations, and a playlist goes on where it was left ([experimental](#spotify-presets))
 - https-only stations work too: the service relays them, because the speaker itself can only fetch plain http
 - Presets that have gone offline are marked on the page
 - Speakers on your network are found automatically
-- **Several speakers:** one page manages them all. Switch between them in the menu (top right); each speaker keeps its own six presets, or switch on **Sync presets** in the menu to keep them the same on all speakers. A speaker that was switched off during a change is brought back in line the next time the page is opened, or within a day without it
 - Can be added to a phone's home screen
 - In English, German, Spanish and French: the page uses the first of your browser's or phone's languages it has, otherwise English
 - Menu (top right) → **QR Code**: shows a code that opens the page, with a **Print** button for a cut-out sticker to put on the speaker, so everyone at home can change the presets
@@ -145,6 +150,11 @@ Experimental: tried on one SoundTouch Portable so far, [reports](#help-wanted-ot
 
 Hold a key, switch to **Spotify** at the top and pick a playlist or album: the best-known playlists are listed, and the search finds the rest.
 
+<p align="center">
+  <img src="docs/episodes.png" width="260" alt="Spotify search with playlists marked as made of episodes">
+  <img src="docs/episodes-choice.png" width="260" alt="Choosing what the button of a playlist with episodes plays">
+</p>
+
 The speaker plays Spotify itself, but it forgets its Spotify login whenever it restarts, and also when it stops playing Spotify. Bose's servers used to renew it; now the speaker only gets it back when someone picks it in the Spotify app. So that the buttons work without a phone, this service hands the login to the speaker instead. Menu (top right) → **Spotify** walks you through it, once:
 
 1. Create an app on [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) (free, your account needs Premium) with the Redirect URI `http://127.0.0.1:8423/spotify`, whatever port you use.
@@ -155,6 +165,8 @@ What to know:
 
 - **Without this login** the well-known playlists can still be put on a button, but they only play while the speaker is logged in from the Spotify app, and there is no search.
 - **Going on where it was left:** the speaker always starts a preset at its first track, so the service notes where each preset's playlist was and tells Spotify to jump there. The first track can be heard for a moment.
+- **Episodes:** radio plays are cut into many short tracks, so a playlist such as "all stories of a series" is a long row of parts. The search marks such playlists with **Episodes**, and when you put one on a button, the page asks what the button should play at every press: go on where it stopped, the next episode, or a random one. Random plays every episode once before one comes again. The pencil on the preset's **Episodes** tag changes the choice later. Episodes are told from the track names, in the ways German publishers write them ("Die Ritterburg - Teil 1", "Kapitel 01: Der gestohlene Honig (Folge 152)", "001 - und der Super-Papagei - Teil 01").
+- **The first 100 tracks:** Spotify does not hand this service the full track list of other people's playlists. Of those it sees the first 100 tracks, so the next and the random episode come from those. Tracks Spotify does not play in your country are left out.
 - **Six months:** Spotify ends such a login 180 days after it was given. The page tells you two weeks ahead; logging in again takes a minute.
 - **Storage:** the login is kept in the service's data folder (`/data` in the container). Without a volume there, as in the [compose text](#docker-manually), you log in again after every update.
 - **Speakers with a Spotify preset** are asked every few seconds what they play, and logged in again when needed. Speakers without one are left alone.

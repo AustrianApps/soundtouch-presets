@@ -619,9 +619,9 @@ def icon(size):
     """PNG of the page's speaker: six keys, one of them lit, above a dotted grille with the volume dot."""
     if size in drawn:
         return drawn[size]
-    blue, body, strip, key, hole, lit = (bytes.fromhex(c) for c in
-                                         ("163B50", "24566F", "2F6683", "8FB4CC", "12303F", "F28C28"))
-    shapes = [(.13, .15, .87, .85, .14, body), (.19, .21, .81, .60, .06, strip)]  # left, top, right, bottom, radius, colour
+    body, strip, key, hole, lit = (bytes.fromhex(c) for c in ("24566F", "2F6683", "8FB4CC", "12303F", "F28C28"))
+    # the body fills the whole icon, and everything else stays inside the circle launchers crop to
+    shapes = [(.19, .21, .81, .60, .06, strip)]  # left, top, right, bottom, radius, colour
     for n in range(6):
         x, y = .22 + n % 3 * .195, .24 + n // 3 * .175
         shapes.append((x, y, x + .17, y + .15, .03, lit if n == 0 else key))
@@ -630,7 +630,7 @@ def icon(size):
             x, y, on = .228 + col * .068, .67 + row * .055, (row, col) == (1, 3)
             r = .019 if on else .013
             shapes.append((x - r, y - r, x + r, y + r, r, lit if on else hole))
-    rows = [[blue] * size for _ in range(size)]
+    rows = [[body] * size for _ in range(size)]
     for left, top, right, bottom, radius, colour in shapes:
         left, top, right, bottom, radius = (v * size for v in (left, top, right, bottom, radius))
         cx, cy, hx, hy = (left + right) / 2, (top + bottom) / 2, (right - left) / 2 - radius, (bottom - top) / 2 - radius

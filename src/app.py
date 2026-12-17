@@ -570,23 +570,23 @@ listed = {}  # playlist or album -> (when read, its tracks, whether more than th
 
 
 def spotify_shown(uri):
-    """The first 100 tracks, as Spotify shows them to anyone."""
+    """The first 100 tracks, as Spotify shows them to anyone, without those it does not play in this country."""
     req = urllib.request.Request("https://open.spotify.com/embed/%s/%s" % tuple(uri.split(":")[1:]),
                                  headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=10) as r:
         m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', r.read().decode("utf-8", "replace"), re.S)
     entity = json.loads(m.group(1))["props"]["pageProps"]["state"]["data"]["entity"]
     return [{"name": t.get("title") or "", "uri": t.get("uri") or "", "ms": t.get("duration") or 0}
-            for t in entity.get("trackList") or []]
+            for t in entity.get("trackList") or [] if t.get("isPlayable", True)]
 
 
 def spotify_all(uri):
-    out, path = [], "/%ss/%s/tracks?limit=50" % tuple(uri.split(":")[1:])
+    out, path = [], "/%ss/%s/tracks?limit=50&market=from_token" % tuple(uri.split(":")[1:])
     while path:
         page = json.loads(spotify_api("GET", path))
         for item in page.get("items") or []:
             t = item.get("track") or item.get("item") or item  # an album lists the tracks themselves
-            if t.get("uri"):
+            if t.get("uri") and t.get("is_playable", True):  # the speaker skips what its country may not hear
                 out.append({"name": t.get("name") or "", "uri": t["uri"], "ms": t.get("duration_ms") or 0})
         path = (page.get("next") or "").replace("https://api.spotify.com/v1", "")
     return out
@@ -618,17 +618,27 @@ def spotify_folgen(uri, whole=False):
         return []
 
 
-def folge(uri, mode, track, place):
+def listed_at(tracks, track, name):
+    """Where in tracks the speaker is, or -1. It may play a track under another address than the playlist has."""
+    for same in (lambda t: t["uri"] == track, lambda t: name and t["name"] == name):
+        at = next((i for i, t in enumerate(tracks) if same(t)), -1)
+        if at >= 0:
+            return at
+    return -1
+
+
+def folge(uri, mode, track, name, place):
     """(track, ms) a preset with episodes starts at when pressed, or None when it is not made of them."""
     tracks = spotify_tracks(uri, True)
     uris = [t["uri"] for t in tracks]
     found = folgen.detect(tracks)
-    if not found or track not in uris[:1]:
+    if not found or listed_at(tracks, track, name) != 0:
         return None
-    state = {"uri": place.get("track"), "ms": place.get("ms", 0), "heard": place.get("heard", [])}
+    left = listed_at(tracks, place.get("track"), place.get("name"))
+    state = {"uri": uris[left] if left >= 0 else None, "ms": place.get("ms", 0), "heard": place.get("heard", [])}
     i, ms = folgen.start(found, uris, mode, state)
     place["heard"] = state["heard"]
-    return uris[i], ms
+    return (uris[i] if i else track), ms  # at its first track the speaker is there already
 
 
 def save_spotify_preset(host, i, link, mode=""):
@@ -810,7 +820,7 @@ def resume(host):
     """
     now = ET.fromstring(api(host, "/now_playing"))
     uri = spotify_of(now.find("ContentItem")) if now.get("source") == "SPOTIFY" else ""
-    track = now.findtext("trackID") or ""
+    track, name = now.findtext("trackID") or "", now.findtext("track") or ""
     places = spotify.setdefault("places", {})
     if uri not in watched.get(host, ()) or not track:
         if current.pop(host, None):
@@ -822,19 +832,29 @@ def resume(host):
         return
     seconds = int(now.findtext("time") or 0)
     place = places.get(uri)
-    if current.get(host) != uri:  # just started
+    mode = spotify.get("modes", {}).get(uri, "continue")
+    # pressed again while it plays: back at its first track, and another episode is wanted
+    again = False
+    if mode != "continue" and seconds <= 15 and current.get(host) == uri:
+        if place:
+            again = track == place["start"] and (place["track"] != track or place["ms"] > 20000)
+        else:  # nothing noted yet, as after this service was restarted
+            try:
+                again = listed_at(spotify_tracks(uri, True), track, name) == 0
+            except Exception:
+                pass
+    if current.get(host) != uri or again:  # just started
         current[host] = uri
         if seconds > 15:
             return
-        mode = spotify.get("modes", {}).get(uri, "continue")
         to, fresh = None, dict(place or {})
         if mode != "continue":
             try:
-                to = folge(uri, mode, track, fresh)
+                to = folge(uri, mode, track, name, fresh)
             except Exception as e:
                 log("could not read the episodes of", uri, e)
         if to:
-            places[uri] = dict(fresh, start=track, track=to[0], ms=to[1])
+            places[uri] = dict(fresh, start=track, track=to[0], name="", ms=to[1])
         elif place and place["start"] == track and (place["track"] != track or place["ms"] > 20000):
             to = place["track"], place["ms"]
         else:
@@ -850,7 +870,7 @@ def resume(host):
                 places.pop(uri, None)
         return
     if place:
-        place.update(track=track, ms=max(0, seconds - 3) * 1000)
+        place.update(track=track, name=name, ms=max(0, seconds - 3) * 1000)
 
 
 def spotify_resumer():

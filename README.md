@@ -166,6 +166,12 @@ sys reboot
 
 Presets saved through this project stay on the speaker but will not play without the service.
 
+## Spotify is not supported
+
+Presets are radio stations only. Spotify presets are not supported: without Bose's servers, the speaker can only keep a Spotify login alive through this service. That needs an app approved by Spotify, and even if Spotify approved it, you would have to log in again every six months. A preset button that silently stops working twice a year is not reliable enough for this project.
+
+Playing to the speaker from the Spotify app (Spotify Connect) is not affected and works as before.
+
 ## Help wanted: other speakers
 
 So far this is confirmed on one model only, the SoundTouch Portable. If you own a SoundTouch 10, 20, 30, a Wave SoundTouch, a SoundTouch soundbar or an SA-5 amplifier, please try it and [file a short report on GitHub](https://github.com/AustrianApps/soundtouch-presets/issues/new?template=speaker-report.md), also when everything simply works. Model, firmware version and whether the buttons play are enough. Reports about the install guides (TrueNAS, Synology, Home Assistant, Unraid, Windows) are just as welcome.

@@ -308,13 +308,10 @@
   <div id="spotifyOff">
     <p data-t="spotifyWhy"></p>
     <ol>
-      <li><span data-t="spotifyStep1"></span> <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" data-t="spotifyDashboard"></a>
-        <code id="spotifyRedirect"></code></li>
-      <li><span data-t="spotifyStep2"></span>
-        <input id="spotifyClient" data-t-placeholder="spotifyClientId" autocomplete="off" data-t-label="spotifyClientId">
+      <li><span data-t="spotifyStep1"></span>
         <button class="plain" id="spotifyGo" data-t="spotifyLogIn"></button></li>
-      <li><span data-t="spotifyStep3"></span>
-        <input id="spotifyAnswer" placeholder="http://127.0.0.1:8423/spotify?code=…" autocomplete="off" data-t-label="spotifyStep3">
+      <li><span data-t="spotifyStep2"></span>
+        <input id="spotifyAnswer" autocomplete="off" data-t-label="spotifyStep2">
         <button class="plain" id="spotifyFinish" data-t="spotifyFinish"></button></li>
     </ol>
   </div>
@@ -521,9 +518,8 @@ function render(state) {
   }
   const sp = state.spotify;
   if (sp && !$('status').textContent && presets.some(p => p.spotify)) {
-    const days = Math.ceil((sp.until - Date.now() / 1000) / 86400);
     const text = sp.expired ? t('spotifyExpired') : !sp.login ? t('spotifyUntilRestart')
-      : sp.problem ? t('spotifyProblem', { detail: sp.problem }) : sp.until && days < 15 ? tn('spotifyRunsOut', Math.max(days, 0)) : '';
+      : sp.problem ? t('spotifyProblem', { detail: sp.problem }) : '';
     if (text) {
       const go = el('button', 'plain', t(sp.login && !sp.problem ? 'spotifyLogInAgain' : 'spotifySetUp'));
       go.onclick = openSpotify;
@@ -805,7 +801,7 @@ function setTab(to) {
   if (tab === 'radio') { $('q').focus(); search(); } else { $('sUrl').focus(); spotifyLook(); }
 }
 
-// like the stations: the well-known playlists first, then what is searched for
+// the library of whoever is logged in (else the well-known playlists), narrowed down by what is typed
 async function spotifyLook() {
   const mine = ++seq, sp = last.spotify || {}, q = $('sUrl').value.trim(), hint = $('hint');
   stopPreview();
@@ -815,14 +811,14 @@ async function spotifyLook() {
   hint.textContent = t('loading');
   let res;
   try {
-    res = await call('/api/spotify?q=' + encodeURIComponent(q));
+    res = await call('/api/spotify?q=' + encodeURIComponent(q) + who().replace('?', '&'));
   } catch (err) {
     if (mine === seq) { hint.className = 'error'; hint.textContent = err.message; $('cards').replaceChildren(); }
     return;
   }
   if (mine !== seq) return;
   const found = res.found.filter(s => s.link !== editing.spotify);  // the preset's own playlist is the first row already
-  if (sp.login && !sp.problem) hint.textContent = res.famous ? t('spotifyPopular') : found.length ? tn('results', found.length, { q }) : t('spotifyNone');
+  if (sp.login && !sp.problem) hint.textContent = found.length || !q ? '' : t('spotifyNone');
   else {
     const go = el('button', 'plain', t('spotifySetUp'));
     go.onclick = openSpotify;
@@ -830,7 +826,7 @@ async function spotifyLook() {
     hint.append(go);
   }
   $('cards').replaceChildren(...found.map(s => {
-    const row = el('div', 'row'), pick = what('button', s, [t('spotify.' + s.kind), s.by].filter(Boolean).join(' · '));
+    const row = el('div', 'row'), pick = what('button', s, [t('spotify.' + s.kind), s.by, s.recent && t('spotifyRecent')].filter(Boolean).join(' · '));
     pick.type = 'button';
     pick.onclick = () => confirmBox(t('saveQuestion', { name: s.name, id: editing.id }),
       editing.name ? t('replaces', { name: editing.name }) : t('emptyNow', { id: editing.id }), t('save'), false, null,
@@ -1185,9 +1181,8 @@ function openSpotify() {
   const sp = last.spotify || {};
   $('spotifyIn').hidden = !sp.login;
   $('spotifyOff').hidden = !!sp.login;
-  $('spotifyWho').textContent = t('spotifyWho', { name: sp.login, date: new Date(sp.until * 1000).toLocaleDateString() });
-  $('spotifyRedirect').textContent = sp.redirect || '';
-  $('spotifyClient').value = sp.client || '';
+  $('spotifyWho').textContent = t('spotifyWho', { name: sp.login });
+  $('spotifyAnswer').placeholder = (sp.redirect || 'http://127.0.0.1/login') + '?code=…';
   $('spotifyAnswer').value = '';
   $('spotifyHint').className = sp.problem ? 'error' : '';
   $('spotifyHint').textContent = sp.problem ? t('spotifyProblem', { detail: sp.problem }) : '';
@@ -1205,7 +1200,8 @@ async function spotifyCall(path, body) {
 $('menuSpotify').onclick = openSpotify;
 $('spotifyGo').onclick = async () => {
   const page = open('', '_blank');  // opened before waiting, or the browser blocks it
-  const res = await spotifyCall('login', { client: $('spotifyClient').value.trim() });
+  const res = await spotifyCall('login');
+  if (res) $('spotifyAnswer').placeholder = new URL(res.url).searchParams.get('redirect_uri') + '?code=…';
   if (!page) { if (res) location.href = res.url; }
   else if (res) page.location = res.url;
   else page.close();

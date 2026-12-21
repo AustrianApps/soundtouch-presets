@@ -148,7 +148,7 @@ The web page itself may be put behind an https reverse proxy if you like. It has
 
 Experimental: tried on one SoundTouch Portable so far, [reports](#help-wanted-other-speakers) are welcome. It needs Spotify Premium and a speaker that knows your Spotify account, from the old SoundTouch app or because you have played to it from the Spotify app.
 
-Hold a key, switch to **Spotify** at the top and pick a playlist or album: the best-known playlists are listed, and the search finds the rest.
+Hold a key, switch to **Spotify** at the top and pick a playlist or album: what the speaker played last comes first, then the playlists and albums of your Spotify library. Typing narrows the list down, and a pasted Spotify link shows that one playlist or album.
 
 <p align="center">
   <img src="docs/episodes.png" width="260" alt="Spotify search with playlists marked as made of episodes">
@@ -157,17 +157,16 @@ Hold a key, switch to **Spotify** at the top and pick a playlist or album: the b
 
 The speaker plays Spotify itself, but it forgets its Spotify login whenever it restarts, and also when it stops playing Spotify. Bose's servers used to renew it; now the speaker only gets it back when someone picks it in the Spotify app. So that the buttons work without a phone, this service hands the login to the speaker instead. Menu (top right) → **Spotify** walks you through it, once:
 
-1. Create an app on [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) (free, your account needs Premium) with the Redirect URI `http://127.0.0.1:8423/spotify`, whatever port you use.
-2. Enter the app's Client ID on the page and log in to Spotify.
-3. The browser then shows a page that does not load. Copy its address and paste it into the page.
+1. Press **Log in with Spotify** and log in (your account needs Premium).
+2. The browser then shows a page that does not load. Copy its address and paste it into the page.
 
 What to know:
 
-- **Without this login** the well-known playlists can still be put on a button, but they only play while the speaker is logged in from the Spotify app, and there is no search.
-- **Going on where it was left:** the speaker always starts a preset at its first track, so the service notes where each preset's playlist was and tells Spotify to jump there. The first track can be heard for a moment.
-- **Episodes:** radio plays are cut into many short tracks, so a playlist such as "all stories of a series" is a long row of parts. The search marks such playlists with **Episodes**, and when you put one on a button, the page asks what the button should play at every press: go on where it stopped, the next episode, or a random one. Random plays every episode once before one comes again. The pencil on the preset's **Episodes** tag changes the choice later. Episodes are told from the track names, in the ways German publishers write them ("Die Ritterburg - Teil 1", "Kapitel 01: Der gestohlene Honig (Folge 152)", "001 - und der Super-Papagei - Teil 01").
-- **The first 100 tracks:** Spotify does not hand this service the full track list of other people's playlists. Of those it sees the first 100 tracks, so the next and the random episode come from those. Tracks Spotify does not play in your country are left out.
-- **Six months:** Spotify ends such a login 180 days after it was given. The page tells you two weeks ahead; logging in again takes a minute.
+- **No Spotify app to register:** the login runs through [go-librespot](https://github.com/devgianlu/go-librespot), which is built into the Docker image and logs in the way Spotify's own apps do. Spotify does not offer this to other software, so a change on Spotify's side can stop it until this service is updated. The other install packages do not contain go-librespot yet; there the page says that the login is not available.
+- **Without this login** the well-known playlists can still be put on a button, but they only play while the speaker is logged in from the Spotify app, and your library is not listed.
+- **Going on where it was left:** the speaker always starts a preset at its first track, so the service notes where each preset's playlist was and tells the speaker to jump there. The first track can be heard for a moment.
+- **Episodes:** radio plays are cut into many short tracks, so a playlist such as "all stories of a series" is a long row of parts. The list marks such playlists with **Episodes**, and when you put one on a button, the page asks what the button should play at every press: go on where it stopped, the next episode, or a random one. Random plays every episode once before one comes again. The pencil on the preset's **Episodes** tag changes the choice later. Episodes are told from the track names, in the ways German publishers write them ("Die Ritterburg - Teil 1", "Kapitel 01: Der gestohlene Honig (Folge 152)", "001 - und der Super-Papagei - Teil 01").
+- **Tracks your country may not hear:** the speaker skips them. The service knows which they are for the first 100 tracks of a playlist only; further down, the next or the random episode can be one the speaker skips.
 - **Storage:** the login is kept in the service's data folder (`/data` in the container). Without a volume there, as in the [compose text](#docker-manually), you log in again after every update.
 - **Speakers with a Spotify preset** are asked every few seconds what they play, and logged in again when needed. Speakers without one are left alone.
 - **One device at a time:** pressing the button stops Spotify elsewhere on the same account.

@@ -4,6 +4,8 @@
 Answers on the speaker's own ports the way the service uses them: 8090 (presets, keys,
 now playing, volume, sources), 8200 (the Spotify login) and 17000 (the service console).
 It plays nothing: a pressed preset is only reported as playing, with a clock that runs.
+For a station it asks the service it is connected to for the stream, as the speaker does,
+and reads the start of it; it is no Spotify device, so the service cannot start a playlist on it.
 Like the real speaker it forgets its Spotify login when it restarts, and refuses a Spotify
 preset while it has none.
 
@@ -21,6 +23,7 @@ import socketserver
 import threading
 import time
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape
 
@@ -78,8 +81,22 @@ def now_playing():
         ID, source, attr(item, "sourceAccount"), item, track, "PAUSE_STATE" if playing["paused"] else "PLAY_STATE")
 
 
+def ask_station(location):
+    """Ask the service for a station's stream, the way the speaker does when its preset is pressed."""
+    base = config["bmxRegistryUrl"].split("/bmx/registry/")[0]
+    try:
+        with urllib.request.urlopen(base + "/core02/svc-bmx-adapter-orion/prod/orion" + location, timeout=10) as r:
+            st = json.load(r)
+        with urllib.request.urlopen(st["audio"]["streamUrl"], timeout=10) as r:
+            log("station", st.get("name", "")[:50], "sends", r.headers.get("Content-Type"), "-", len(r.read(4096)), "bytes read")
+    except Exception as e:
+        log("station not played:", e)
+
+
 def play(item):
     global playing
+    if attr(item, "source") == "LOCAL_INTERNET_RADIO" and config["bmxRegistryUrl"].startswith("http://"):
+        threading.Thread(target=ask_station, args=(attr(item, "location"),), daemon=True).start()
     if attr(item, "source") == "SPOTIFY" and not user:
         log("cannot play", attr(item, "location"), "- not logged in to Spotify")
         playing = None

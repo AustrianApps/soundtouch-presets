@@ -40,8 +40,8 @@ It does one thing: **the physical preset buttons work again, as simply and as re
 
 - **A keypad like the speaker's:** a web page shows the six presets, laid out like the buttons on the speaker. **Tap** a key to play its station on the speaker, or to stop it; **hold** it to change its station. After a tap, an **Edit preset** button below the keypad opens the same station list
 - **Station search** with logos (via [radio-browser.info](https://www.radio-browser.info)), starting with the most popular stations of your country, with a row of genres to narrow it down
-- **Spotify playlists and albums** on a preset button, picked from a search like the stations, and a playlist goes on where it was left ([experimental](#spotify-presets))
-- **Radio plays by episode:** a Spotify playlist made of episodes, such as all the stories of a children's series, is marked in the search, and its button can play the next or a random episode at every press ([experimental](#spotify-presets))
+- **Spotify playlists and albums** on a preset button, picked from your library. Each press goes on where the playlist was left, or plays the next or a random track ([experimental](#spotify-presets))
+- **Radio plays by episode:** a Spotify playlist made of episodes, such as all the stories of a children's series, is marked in the list, and its button can play the next or a random episode at every press ([experimental](#spotify-presets))
 - **Several speakers:** one page manages them all. Switch between them in the menu (top right); each speaker keeps its own six presets, or switch on **Sync presets** in the menu to keep them the same on all speakers. A speaker that was switched off during a change is brought back in line the next time the page is opened, or within a day without it
 
 ### More features
@@ -152,7 +152,6 @@ Hold a key, switch to **Spotify** at the top and pick a playlist or album: what 
 
 <p align="center">
   <img src="docs/episodes.png" width="260" alt="Spotify search with playlists marked as made of episodes">
-  <img src="docs/episodes-choice.png" width="260" alt="Choosing what the button of a playlist with episodes plays">
 </p>
 
 The speaker plays Spotify itself, but it forgets its Spotify login whenever it restarts, and also when it stops playing Spotify. Bose's servers used to renew it; now the speaker only gets it back when someone picks it in the Spotify app. So that the buttons work without a phone, this service hands the login to the speaker instead. Menu (top right) → **Spotify** walks you through it, once:
@@ -164,14 +163,15 @@ What to know:
 
 - **No Spotify app to register:** the login runs through [go-librespot](https://github.com/devgianlu/go-librespot), which is built into the Docker image and logs in the way Spotify's own apps do. Spotify does not offer this to other software, so a change on Spotify's side can stop it until this service is updated. The other install packages do not contain go-librespot yet; there the page says that the login is not available.
 - **Without this login** the well-known playlists can still be put on a button, but they only play while the speaker is logged in from the Spotify app, and your library is not listed.
-- **Going on where it was left:** the speaker always starts a preset at its first track, so the service notes where each preset's playlist was and tells the speaker to jump there. The first track can be heard for a moment.
-- **Episodes:** radio plays are cut into many short tracks, so a playlist such as "all stories of a series" is a long row of parts. The list marks such playlists with **Episodes**, and when you put one on a button, the page asks what the button should play at every press: go on where it stopped, the next episode, or a random one. Random plays every episode once before one comes again. The pencil on the preset's **Episodes** tag changes the choice later. Episodes are told from the track names, in the ways German publishers write them ("Die Ritterburg - Teil 1", "Kapitel 01: Der gestohlene Honig (Folge 152)", "001 - und der Super-Papagei - Teil 01").
+- **What a press plays:** above the list, the Spotify tab has two settings for the preset: whether each press goes on **where it stopped**, plays **the next** or **a random one**, and whether that goes by **whole episodes**. They are kept in the preset on the speaker and can be changed at any time. Random plays everything once before something comes again.
+- **How a press starts:** left to itself, the speaker starts a Spotify preset at its first track. So with the login, the button is stored as a station of this service: a press asks here, and the service starts the playlist on the speaker at the right track and place. That takes two to four seconds of silence, and nothing of another track is heard. The service has to be running for the button to work, and the SoundTouch app shows the button as a station.
+- **Episodes:** radio plays are cut into many short tracks, so a playlist such as "all stories of a series" is a long row of parts. The list marks such playlists with **Episodes**. With **whole episodes** on, the next or a random one starts at the beginning of an episode; on a playlist without episodes it goes track by track. Episodes are told from the track names, in the ways German publishers write them ("Die Ritterburg - Teil 1", "Kapitel 01: Der gestohlene Honig (Folge 152)", "001 - und der Super-Papagei - Teil 01").
 - **Tracks your country may not hear:** the speaker skips them. The service knows which they are for the first 100 tracks of a playlist only; further down, the next or the random episode can be one the speaker skips.
 - **Storage:** the login is kept in the service's data folder (`/data` in the container). Without a volume there, as in the [compose text](#docker-manually), you log in again after every update.
 - **Speakers with a Spotify preset** are asked every few seconds what they play, and logged in again when needed. Speakers without one are left alone.
 - **One device at a time:** pressing the button stops Spotify elsewhere on the same account.
 - **Sync presets** leaves Spotify presets alone, since they belong to one speaker's Spotify account.
-- **Log out** in the same menu removes the stored login.
+- **Log out** in the same menu removes the stored login and turns the buttons back into the speaker's own Spotify presets.
 
 ## How it works
 

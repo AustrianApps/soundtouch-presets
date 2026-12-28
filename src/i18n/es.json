@@ -120,9 +120,9 @@
   "err.spotifyHelper": "El inicio de sesión de Spotify no está disponible aquí: go-librespot no está en marcha.",
   "spotifyNone": "No hay nada con ese nombre en tu biblioteca.",
   "folgen": "Episodios",
-  "folgenTitle": "«{name}» está formada por episodios",
-  "folgenText": "¿Qué debe reproducir el botón de preset cada vez que lo pulses?",
-  "folgenContinue": "Seguir donde se quedó",
-  "folgenNext": "El siguiente episodio",
-  "folgenRandom": "Un episodio al azar"
+  "playText": "Cada pulsación del botón de preset reproduce:",
+  "playContinue": "Donde se quedó",
+  "playNext": "Lo siguiente",
+  "playRandom": "Al azar",
+  "playEpisodes": "Episodios completos, si la playlist los tiene"
 }

@@ -188,10 +188,10 @@
   #menu .radio { flex: none; box-sizing: border-box; width: 16px; height: 16px; margin: 0 4px; border: 2px solid #8FAEC0; border-radius: 50%; }
   #menu [aria-checked="true"] .radio { border-color: var(--accent); background: radial-gradient(var(--accent) 0 4px, transparent 5px); }
   #menu button:disabled { opacity: .45; pointer-events: none; }
-  #menu .switch { flex: none; width: 24px; height: 14px; border-radius: 7px; background: #8886; position: relative; transition: background .15s; }
-  #menu .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #F2F7FA; transition: left .15s; }
-  #menu [aria-checked="true"] .switch { background: var(--accent); }
-  #menu [aria-checked="true"] .switch::after { left: 12px; }
+  .switch { flex: none; width: 24px; height: 14px; border-radius: 7px; background: #8886; position: relative; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #F2F7FA; transition: left .15s; }
+  [aria-checked="true"] > .switch { background: var(--accent); }
+  [aria-checked="true"] > .switch::after { left: 12px; }
   #version { padding: 6px 16px 4px; font-size: .72rem; color: var(--muted); }
   #version:empty { display: none; }
   #version::before { content: "v"; }
@@ -199,15 +199,16 @@
   #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: #8883; outline: 0; }
   #qr, #sync { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
         background: var(--raised); color: inherit; box-shadow: 0 8px 32px #0006; }
-  #qr::backdrop, #sync::backdrop, #spotify::backdrop, #folgen::backdrop { background: #0008; }
+  #qr::backdrop, #sync::backdrop, #spotify::backdrop { background: #0008; }
   #spotify { border: 0; border-radius: 16px; padding: 20px; width: min(440px, calc(100vw - 32px)); background: var(--raised);
              color: inherit; box-shadow: 0 8px 32px #0006; font-size: .9rem; }
-  #spotify h2, #folgen h2 { font-size: 1.1rem; margin: 0 0 14px; }
-  #folgen { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
-            background: var(--raised); color: inherit; box-shadow: 0 8px 32px #0006; }
-  #folgen p { margin: 12px 0 8px; font-size: .9rem; }
-  #folgen .plain { display: block; width: 100%; margin-top: 8px; }
-  #folgen .plain[aria-pressed=true] { border-color: var(--accent); }
+  #spotify h2 { font-size: 1.1rem; margin: 0 0 14px; }
+  #play { display: flex; flex-direction: column; gap: 8px; }
+  #play p { margin: 0; font-size: .8rem; color: var(--muted); }
+  #play .tabs { grid-template-columns: repeat(3, 1fr); margin: 0; }
+  #play [aria-checked="true"] { background: var(--raised); color: inherit; }
+  #episodes { display: flex; gap: 12px; align-items: center; justify-content: space-between; height: 38px; padding: 0 4px; border: 0;
+              background: transparent; color: inherit; font-size: .9rem; }
   button.tag { border: 0; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
   button.tag svg { width: 12px; height: 12px; fill: currentColor; }
   #spotify ol { padding-left: 20px; margin: 0 0 14px; }
@@ -290,13 +291,6 @@
   <button class="plain" id="syncOk" data-t="ok"></button>
 </dialog>
 
-<dialog id="folgen" aria-labelledby="folgenTitle">
-  <h2 id="folgenTitle"></h2>
-  <p data-t="folgenText"></p>
-  <button class="plain" value="continue" data-t="folgenContinue"></button>
-  <button class="plain" value="next" data-t="folgenNext"></button>
-  <button class="plain" value="random" data-t="folgenRandom"></button>
-</dialog>
 
 <dialog id="spotify" aria-labelledby="spotifyTitle">
   <h2 id="spotifyTitle" data-t="spotifyTitle"></h2>
@@ -365,6 +359,15 @@
       <button role="tab" id="tabSpotify">Spotify</button>
     </div>
     <div class="find" id="findSpotify" hidden>
+      <div id="play" hidden>
+        <p data-t="playText"></p>
+        <div class="tabs" role="radiogroup" data-t-label="playText">
+          <button role="radio" value="continue" data-t="playContinue"></button>
+          <button role="radio" value="next" data-t="playNext"></button>
+          <button role="radio" value="random" data-t="playRandom"></button>
+        </div>
+        <button id="episodes" role="switch"><span data-t="playEpisodes"></span><span class="switch"></span></button>
+      </div>
       <input id="sUrl" type="search" data-t-placeholder="spotifyPaste" autocomplete="off" data-t-label="spotifyPaste">
     </div>
     <div class="find" id="findRadio">
@@ -762,6 +765,8 @@ function openPicker(p, from) {
 function showPicker(p, from) {
   hideToast();
   editing = p;
+  play = { mode: p.mode || 'continue', episodes: p.episodes !== false };
+  showPlay();
   const key = from.getBoundingClientRect();
   $('picker').style.transformOrigin = `${key.left + key.width / 2}px ${key.top + key.height / 2}px`;
   genre = '';
@@ -777,14 +782,6 @@ function showPicker(p, from) {
     try { host = new URL(p.url).host; } catch {}
     now.append(what('div', p, p.spotify ? 'Spotify' : host || (p.other || '').toLowerCase()), el('span', 'tag', t('current')));
     if (p.url) now.append(listenButton(p));
-    if (p.folgen) {
-      const tag = el('button', 'tag', t('folgen'));
-      tag.type = 'button';
-      tag.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>');
-      tag.title = t('folgen' + p.folgen[0].toUpperCase() + p.folgen.slice(1));
-      tag.onclick = async () => { const mode = await askFolgen(p.name, p.folgen); if (mode && mode !== p.folgen) store({ spotify: p.spotify, mode }); };
-      now.append(tag);
-    }
   } else now.append(el('span', 'blank'), el('span', 'meta', t('presetEmpty', { id: p.id })));
   $('current').replaceChildren(now);
   $('picker').showModal();
@@ -807,6 +804,7 @@ async function spotifyLook() {
   stopPreview();
   hint.className = '';
   $('sUrl').disabled = !sp.account;
+  $('play').hidden = !sp.login;  // only with the login can this service choose where a preset starts
   if (!sp.account) { $('cards').replaceChildren(); return void (hint.textContent = t('spotifyNoAccount')); }
   hint.textContent = t('loading');
   let res;
@@ -830,11 +828,7 @@ async function spotifyLook() {
     pick.type = 'button';
     pick.onclick = () => confirmBox(t('saveQuestion', { name: s.name, id: editing.id }),
       editing.name ? t('replaces', { name: editing.name }) : t('emptyNow', { id: editing.id }), t('save'), false, null,
-      async () => {
-        // the button can only choose with the login, which is what moves the speaker to an episode
-        const mode = s.folgen && sp.login ? await askFolgen(s.name, 'continue') : '';
-        if (mode !== null) store({ spotify: s.link, mode }, $('confirmText'));
-      });
+      () => store({ spotify: s.link, ...play }, $('confirmText')));
     row.append(pick);
     if (s.folgen) row.append(el('span', 'tag', t('folgen')));
     return row;
@@ -1133,18 +1127,25 @@ function syncItem() {
 }
 $('sync').onclick = e => e.stopPropagation();
 
-// What the button of a preset made of episodes plays: continue, next or random; null when closed without choosing.
-function askFolgen(name, mode) {
-  const box = $('folgen');
-  $('folgenTitle').textContent = t('folgenTitle', { name });
-  for (const b of box.querySelectorAll('button')) b.ariaPressed = b.value === mode;
-  box.returnValue = '';
-  box.showModal();
-  return new Promise(done => {
-    box.onclick = e => { e.stopPropagation(); if (e.target.value || e.target === box) box.close(e.target.value || ''); };
-    box.onclose = () => done(box.returnValue || null);
-  });
+// What a press of a Spotify preset plays: where it stopped, the next or a random one, by episode or by track.
+// It is kept in the preset, so a preset that has a playlist is stored again at once.
+let play = { mode: 'continue', episodes: true };
+function showPlay() {
+  for (const b of $('play').querySelectorAll('[role=radio]')) b.ariaChecked = b.value === play.mode;
+  $('episodes').ariaChecked = play.episodes;
 }
+async function setPlay(change) {
+  play = { ...play, ...change };
+  showPlay();
+  if (!editing.spotify) return;
+  try {
+    const state = await call(`/api/preset/${editing.id}${who()}`, { method: 'POST', body: JSON.stringify({ spotify: editing.spotify, ...play }) });
+    editing = state.presets.find(p => p.id === editing.id) || editing;
+    render(state);
+  } catch (err) { $('hint').className = 'error'; $('hint').textContent = err.message; }
+}
+for (const b of $('play').querySelectorAll('[role=radio]')) b.onclick = () => setPlay({ mode: b.value });
+$('episodes').onclick = () => setPlay({ episodes: !play.episodes });
 $('syncOk').onclick = () => $('sync').close();
 // switching sync on copies the shown speaker's presets to all others at once
 async function syncAll() {

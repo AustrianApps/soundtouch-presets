@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-/* Retakes the README screenshots (docs/presets.png, picker.png, qr.png, and episodes.png with episodes-choice.png
-   when a preset holds a Spotify playlist made of episodes) from a running service:
+/* Retakes the README screenshots (docs/presets.png, picker.png, qr.png, and episodes.png when a preset holds a
+   Spotify playlist made of episodes) from a running service:
 
      node screenshots.mjs http://192.168.1.20:8423
 
@@ -42,7 +42,7 @@ await page.locator('#cards > *').first().waitFor();
 await settled();
 await page.screenshot({ path: docs + 'picker.png' });
 
-const folge = await page.evaluate(() => last.presets.findIndex(p => p.folgen));
+const folge = await page.evaluate(() => last.presets.findIndex(p => p.spotify && p.episodes));
 if (folge >= 0) {
   await page.locator('#close').click();
   await settled();
@@ -51,12 +51,9 @@ if (folge >= 0) {
   await page.mouse.down();
   await page.waitForTimeout(700);
   await page.mouse.up();
-  await page.locator('#sUrl').fill(await page.evaluate(i => last.presets[i].name.split(/[-–:|(]/)[0].trim() + ' Hörspiele', folge));
+  await page.locator('#sUrl').fill(await page.evaluate(i => last.presets[i].name.split(/[-–:|(]/)[0].trim(), folge));
   await page.locator('#cards .tag').first().waitFor();
   await settled();
   await page.screenshot({ path: docs + 'episodes.png' });
-  await page.locator('#current button.tag').click();
-  await settled();
-  await page.screenshot({ path: docs + 'episodes-choice.png' });
 }
 await browser.close();

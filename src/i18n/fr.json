@@ -120,9 +120,11 @@
   "err.spotifyHelper": "La connexion Spotify n’est pas disponible ici : go-librespot ne fonctionne pas.",
   "spotifyNone": "Rien de ce nom dans votre bibliothèque.",
   "folgen": "Épisodes",
-  "playText": "Chaque appui sur la touche de preset lit :",
-  "playContinue": "La suite",
-  "playNext": "Le suivant",
-  "playRandom": "Au hasard",
-  "playEpisodes": "Des épisodes entiers, si la playlist en contient"
+  "playText": "La suite, le suivant ou un titre au hasard.",
+  "playContinue": "Suite",
+  "playNext": "Suivant",
+  "playRandom": "Hasard",
+  "playEpisodes": "Suivant et hasard commencent à un épisode, si la playlist en contient.",
+  "playTitle": "Chaque appui lit",
+  "episodesTitle": "Épisodes entiers"
 }

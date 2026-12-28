@@ -203,12 +203,18 @@
   #spotify { border: 0; border-radius: 16px; padding: 20px; width: min(440px, calc(100vw - 32px)); background: var(--raised);
              color: inherit; box-shadow: 0 8px 32px #0006; font-size: .9rem; }
   #spotify h2 { font-size: 1.1rem; margin: 0 0 14px; }
-  #play { display: flex; flex-direction: column; gap: 8px; }
-  #play p { margin: 0; font-size: .8rem; color: var(--muted); }
-  #play .tabs { grid-template-columns: repeat(3, 1fr); margin: 0; }
-  #play [aria-checked="true"] { background: var(--raised); color: inherit; }
-  #episodes { display: flex; gap: 12px; align-items: center; justify-content: space-between; height: 38px; padding: 0 4px; border: 0;
-              background: transparent; color: inherit; font-size: .9rem; }
+  #play { display: flex; flex-direction: column; gap: 10px; }
+  #play .opt { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; width: 100%; padding: 0;
+               border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+  #play .opt > div:first-child { flex: 1 1 130px; min-width: 0; }
+  #play b { display: block; font-size: .9rem; font-weight: 600; }
+  #play small { display: block; margin-top: 2px; font-size: .78rem; color: var(--muted); }
+  #play .tabs { flex: none; grid-template-columns: repeat(3, auto); margin: 0 0 0 auto; }
+  #play .tabs button { height: 34px; padding: 0 12px; }
+  #play .tabs [aria-checked="true"] { background: var(--raised); color: inherit; }
+  #episodes .switch { width: 40px; height: 24px; border-radius: 12px; }
+  #episodes .switch::after { top: 3px; left: 3px; width: 18px; height: 18px; }
+  #episodes[aria-checked="true"] .switch::after { left: 19px; }
   button.tag { border: 0; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
   button.tag svg { width: 12px; height: 12px; fill: currentColor; }
   #spotify ol { padding-left: 20px; margin: 0 0 14px; }
@@ -360,13 +366,18 @@
     </div>
     <div class="find" id="findSpotify" hidden>
       <div id="play" hidden>
-        <p data-t="playText"></p>
-        <div class="tabs" role="radiogroup" data-t-label="playText">
-          <button role="radio" value="continue" data-t="playContinue"></button>
-          <button role="radio" value="next" data-t="playNext"></button>
-          <button role="radio" value="random" data-t="playRandom"></button>
+        <div class="opt">
+          <div><b data-t="playTitle"></b><small data-t="playText"></small></div>
+          <div class="tabs" role="radiogroup" data-t-label="playTitle">
+            <button role="radio" value="continue" data-t="playContinue"></button>
+            <button role="radio" value="next" data-t="playNext"></button>
+            <button role="radio" value="random" data-t="playRandom"></button>
+          </div>
         </div>
-        <button id="episodes" role="switch"><span data-t="playEpisodes"></span><span class="switch"></span></button>
+        <button class="opt" id="episodes" role="switch">
+          <div><b data-t="episodesTitle"></b><small data-t="playEpisodes"></small></div>
+          <span class="switch"></span>
+        </button>
       </div>
       <input id="sUrl" type="search" data-t-placeholder="spotifyPaste" autocomplete="off" data-t-label="spotifyPaste">
     </div>

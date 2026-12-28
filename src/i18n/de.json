@@ -120,9 +120,11 @@
   "err.spotifyHelper": "Die Spotify-Anmeldung ist hier nicht verfügbar: go-librespot läuft nicht.",
   "spotifyNone": "Nichts mit diesem Namen in deiner Bibliothek.",
   "folgen": "Folgen",
-  "playText": "Jeder Druck auf die Preset-Taste spielt:",
-  "playContinue": "Dort weiter",
-  "playNext": "Das Nächste",
-  "playRandom": "Zufällig",
-  "playEpisodes": "Ganze Folgen, wenn die Playlist welche hat"
+  "playText": "Dort weiter, wo es aufgehört hat, das Nächste oder etwas Zufälliges.",
+  "playContinue": "Weiter",
+  "playNext": "Nächstes",
+  "playRandom": "Zufall",
+  "playEpisodes": "Nächstes und Zufall beginnen bei einer Folge, wenn die Playlist welche hat.",
+  "playTitle": "Jeder Druck spielt",
+  "episodesTitle": "Ganze Folgen"
 }

@@ -120,9 +120,11 @@
   "err.spotifyHelper": "The Spotify login is not available here: go-librespot is not running.",
   "spotifyNone": "Nothing in your library by that name.",
   "folgen": "Episodes",
-  "playText": "Each press of the preset button plays:",
-  "playContinue": "Where it stopped",
-  "playNext": "The next",
-  "playRandom": "A random one",
-  "playEpisodes": "Whole episodes, where a playlist has them"
+  "playText": "Go on where it stopped, the next, or a random one.",
+  "playContinue": "Continue",
+  "playNext": "Next",
+  "playRandom": "Random",
+  "playEpisodes": "Next and random start at an episode, where a playlist has them.",
+  "playTitle": "Each press plays",
+  "episodesTitle": "Whole episodes"
 }

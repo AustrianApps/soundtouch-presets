@@ -199,10 +199,7 @@
   #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: #8883; outline: 0; }
   #qr, #sync { border: 0; border-radius: 16px; padding: 20px; width: min(320px, calc(100vw - 32px)); text-align: center;
         background: var(--raised); color: inherit; box-shadow: 0 8px 32px #0006; }
-  #qr::backdrop, #sync::backdrop, #spotify::backdrop { background: #0008; }
-  #spotify { border: 0; border-radius: 16px; padding: 20px; width: min(440px, calc(100vw - 32px)); background: var(--raised);
-             color: inherit; box-shadow: 0 8px 32px #0006; font-size: .9rem; }
-  #spotify h2 { font-size: 1.1rem; margin: 0 0 14px; }
+  #qr::backdrop, #sync::backdrop { background: #0008; }
   #play { display: flex; flex-direction: column; gap: 10px; }
   #play .opt { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; width: 100%; padding: 0;
                border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
@@ -217,14 +214,14 @@
   #episodes[aria-checked="true"] .switch::after { left: 19px; }
   button.tag { border: 0; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
   button.tag svg { width: 12px; height: 12px; fill: currentColor; }
-  #spotify ol { padding-left: 20px; margin: 0 0 14px; }
-  #spotify li { margin-bottom: 12px; }
-  #spotify code { display: block; margin-top: 4px; overflow-wrap: anywhere; user-select: all; }
-  #spotify a { color: inherit; }
-  #spotify input { width: 100%; font: inherit; height: 44px; padding: 0 12px; margin: 6px 0; border: 1px solid var(--line);
-                   border-radius: 8px; background: var(--deep); color: inherit; }
-  #spotify .error { color: var(--danger); }
-  #spotify .plain { margin: 4px 8px 0 0; }
+  .big { display: block; margin: 16px auto; border: 0; border-radius: 24px; padding: 14px 28px; font-size: 1.05rem; font-weight: 600;
+         background: var(--accent); color: var(--on-accent); }
+  #play[inert] { opacity: .4; }
+  #homeSpotify { text-align: center; }
+  #homeSpotify .big { margin-bottom: 8px; }
+  #homeSpotify .plain { border: 0; color: var(--muted); }
+  #whose { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: -4px 0 0; font-size: .8rem; color: var(--muted); }
+  #whose .plain { padding: 4px 12px; color: inherit; }
   #qr h2, #sync h2 { font-size: 1.1rem; margin: 0 0 14px; }
   #qr svg { display: block; width: 100%; height: auto; border-radius: 8px; }
   #qr p, #sync p { margin: 12px 0 16px; font-size: .9rem; overflow-wrap: anywhere; }
@@ -261,6 +258,10 @@
   <p id="tapHint" data-t="tapHint"></p>
   <button id="editKey" hidden></button>
   <p id="status"></p>
+  <div id="homeSpotify" hidden>
+    <button class="big" id="homeSpotifyGo" data-t="spotifyConnect"></button>
+    <button class="plain" id="homeSpotifyLater" data-t="notNow"></button>
+  </div>
 </main>
 
 <button id="menuButton" data-t-label="menu" aria-haspopup="menu" aria-expanded="false">
@@ -274,7 +275,7 @@
   </button>
   <button role="menuitem" id="menuSpotify">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
-    <span>Spotify</span>
+    <span data-t="spotifyDisconnect"></span>
   </button>
   <a role="menuitem" href="https://github.com/AustrianApps/soundtouch-presets" target="_blank" rel="noopener">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
@@ -298,26 +299,6 @@
 </dialog>
 
 
-<dialog id="spotify" aria-labelledby="spotifyTitle">
-  <h2 id="spotifyTitle" data-t="spotifyTitle"></h2>
-  <div id="spotifyIn">
-    <p id="spotifyWho"></p>
-    <p data-t="spotifyIn"></p>
-    <button class="plain" id="spotifyOut" data-t="spotifyLogOut"></button>
-  </div>
-  <div id="spotifyOff">
-    <p data-t="spotifyWhy"></p>
-    <ol>
-      <li><span data-t="spotifyStep1"></span>
-        <button class="plain" id="spotifyGo" data-t="spotifyLogIn"></button></li>
-      <li><span data-t="spotifyStep2"></span>
-        <input id="spotifyAnswer" autocomplete="off" data-t-label="spotifyStep2">
-        <button class="plain" id="spotifyFinish" data-t="spotifyFinish"></button></li>
-    </ol>
-  </div>
-  <p id="spotifyHint"></p>
-  <button class="plain" id="spotifyClose" data-t="close"></button>
-</dialog>
 
 <section id="sheet">
   <div id="cut">
@@ -365,7 +346,7 @@
       <button role="tab" id="tabSpotify">Spotify</button>
     </div>
     <div class="find" id="findSpotify" hidden>
-      <div id="play" hidden>
+      <div id="play">
         <div class="opt">
           <div><b data-t="playTitle"></b><small data-t="playText"></small></div>
           <div class="tabs" role="radiogroup" data-t-label="playTitle">
@@ -380,6 +361,7 @@
         </button>
       </div>
       <input id="sUrl" type="search" data-t-placeholder="spotifyPaste" autocomplete="off" data-t-label="spotifyPaste">
+      <p id="whose" hidden><span id="whoseText"></span><button class="plain" id="whoseGo" type="button" data-t="spotifyNotYou"></button></p>
     </div>
     <div class="find" id="findRadio">
       <input id="q" type="search" data-t-placeholder="searchStations" autocomplete="off" data-t-label="searchStations">
@@ -534,12 +516,15 @@ function render(state) {
   if (sp && !$('status').textContent && presets.some(p => p.spotify)) {
     const text = sp.expired ? t('spotifyExpired') : !sp.login ? t('spotifyUntilRestart')
       : sp.problem ? t('spotifyProblem', { detail: sp.problem }) : '';
-    if (text) {
-      const go = el('button', 'plain', t(sp.login && !sp.problem ? 'spotifyLogInAgain' : 'spotifySetUp'));
-      go.onclick = openSpotify;
+    if (text && !sp.login) $('status').append(text);
+    else if (text) {
+      const go = el('button', 'plain', t(sp.problem ? 'spotifySetUp' : 'spotifyLogInAgain'));
+      go.onclick = connectSpotify;
       $('status').append(text + ' ', go);
     }
   }
+  $('homeSpotify').hidden = !sp || !!sp.login || !!localStorage.spotifyLater;
+  $('menuSpotify').hidden = !sp || !sp.login;
   // the keys are only built anew when their stations changed: a key replaced under a finger loses the tap
   const stations = JSON.stringify(presets);
   if (stations !== drawn) {
@@ -814,30 +799,33 @@ async function spotifyLook() {
   const mine = ++seq, sp = last.spotify || {}, q = $('sUrl').value.trim(), hint = $('hint');
   stopPreview();
   hint.className = '';
-  const able = sp.account || sp.login;  // with the login this service gives the speaker its Spotify account
-  $('sUrl').disabled = !able;
-  $('play').hidden = !sp.login;  // only with the login can this service choose where a preset starts
-  if (!able) {
-    const go = el('button', 'plain', t('spotifySetUp'));
-    go.onclick = openSpotify;
-    hint.textContent = t('spotifyNoAccount') + ' ';
-    hint.append(go);
+  // without the login this service can neither list a library nor start a preset
+  $('sUrl').disabled = $('play').inert = !sp.login;
+  $('whose').hidden = true;
+  if (!sp.login) {
+    const go = el('button', 'big', t('spotifyConnect'));
+    go.onclick = connectSpotify;
+    hint.replaceChildren(go);
     return void $('cards').replaceChildren();
   }
   hint.textContent = t('loading');
   let res;
   try {
-    res = await call('/api/spotify?q=' + encodeURIComponent(q) + who().replace('?', '&'));
+    res = await call('/api/spotify?q=' + encodeURIComponent(q) + (me() ? '&me=' + me() : '') + who().replace('?', '&'));
   } catch (err) {
     if (mine === seq) { hint.className = 'error'; hint.textContent = err.message; $('cards').replaceChildren(); }
     return;
   }
   if (mine !== seq) return;
+  if (me() && !res.me && !spotifyLink(q)) delete localStorage.spotifyMe;  // removed from the service
+  $('whose').hidden = !sp.login;
+  $('whoseText').textContent = t(me() ? 'spotifyWhoseMine' : 'spotifyWhoseShared');
+  $('whoseGo').hidden = !!me();
   const found = res.found.filter(s => s.link !== editing.spotify);  // the preset's own playlist is the first row already
   if (sp.login && !sp.problem) hint.textContent = found.length || !q ? '' : t('spotifyNone');
   else {
     const go = el('button', 'plain', t('spotifySetUp'));
-    go.onclick = openSpotify;
+    go.onclick = connectSpotify;
     hint.textContent = t('spotifyUntilRestart') + ' ';
     hint.append(go);
   }
@@ -846,7 +834,7 @@ async function spotifyLook() {
     pick.type = 'button';
     pick.onclick = () => confirmBox(t('saveQuestion', { name: s.name, id: editing.id }),
       editing.name ? t('replaces', { name: editing.name }) : t('emptyNow', { id: editing.id }), t('save'), false, null,
-      () => store({ spotify: s.link, ...play }, $('confirmText')));
+      () => store({ spotify: s.link, ...play, me: me() }, $('confirmText')));
     row.append(pick);
     if (s.folgen) row.append(el('span', 'tag', t('folgen')));
     return row;
@@ -969,8 +957,18 @@ async function store(preset, note = $('hint')) {
 }
 
 const hideToast = () => { $('toast').hidden = true; };
+let saying;
+function say(text) {
+  $('toastText').textContent = text;
+  $('undo').hidden = true;
+  $('toast').hidden = false;
+  clearTimeout(saying);
+  saying = setTimeout(hideToast, 4000);
+}
 function offerUndo(text, url, was) {
   $('toastText').textContent = text;
+  clearTimeout(saying);
+  $('undo').hidden = false;
   $('undo').onclick = async () => {
     hideToast();
     $('presets').classList.add('loading');
@@ -1181,11 +1179,14 @@ async function syncAll() {
   $('syncOk').disabled = false;
 }
 
-function showQr(url) {
+function qrSvg(url) {
   const m = qrMatrix(url), n = m.length + 8;  // 4 modules of quiet zone on each side
   const path = m.map((row, y) => row.map((on, x) => on ? `M${x + 4},${y + 4}h1v1h-1z` : '').join('')).join('');
-  $('qrCode').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="${t('qrAria')}">` +
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="${t('qrAria')}">` +
     `<rect width="${n}" height="${n}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+}
+function showQr(url) {
+  $('qrCode').innerHTML = qrSvg(url);
   $('sheetCode').innerHTML = $('qrCode').innerHTML;
   $('qrUrl').textContent = $('sheetUrl').textContent = url;
   $('qr').showModal();
@@ -1196,39 +1197,62 @@ addEventListener('click', () => toggleMenu(false));
 addEventListener('keydown', e => { if (e.key === 'Escape') toggleMenu(false); });
 $('menuQr').onclick = () => showQr(location.origin);
 
-function openSpotify() {
-  const sp = last.spotify || {};
-  $('spotifyIn').hidden = !sp.login;
-  $('spotifyOff').hidden = !!sp.login;
-  $('spotifyWho').textContent = t('spotifyWho', { name: sp.login });
-  $('spotifyAnswer').placeholder = (sp.redirect || 'http://127.0.0.1/login') + '?code=…';
-  $('spotifyAnswer').value = '';
-  $('spotifyHint').className = sp.problem ? 'error' : '';
-  $('spotifyHint').textContent = sp.problem ? t('spotifyProblem', { detail: sp.problem }) : '';
-  if (!$('spotify').open) $('spotify').showModal();
-}
-async function spotifyCall(path, body) {
-  $('spotifyHint').className = '';
-  $('spotifyHint').textContent = '';
-  try {
-    const state = await call('/api/spotify/' + path + who(), { method: 'POST', body: JSON.stringify(body || {}) });
-    if (state.presets) { render(state); openSpotify(); if ($('picker').open && tab === 'spotify') spotifyLook(); }
-    return state;
-  } catch (err) { $('spotifyHint').className = 'error'; $('spotifyHint').textContent = err.message; }
-}
-$('menuSpotify').onclick = openSpotify;
-$('spotifyGo').onclick = async () => {
+// Whose library the Spotify tab lists on this phone: the account the speakers play with, or the own
+// one that someone in the household connected here (kept in this browser).
+const me = () => localStorage.spotifyMe || '';
+const spotifyLink = text => /(open\.spotify\.com\/|spotify:)/.test(text);
+// Connecting opens Spotify's own page, where the login is confirmed; this page asks until that is done.
+// What is under way is kept, so that a page that was left or reloaded meanwhile still learns of it.
+let connecting = 0;
+async function connectSpotify(join) {
   const page = open('', '_blank');  // opened before waiting, or the browser blocks it
-  const res = await spotifyCall('login');
-  if (res) $('spotifyAnswer').placeholder = new URL(res.url).searchParams.get('redirect_uri') + '?code=…';
-  if (!page) { if (res) location.href = res.url; }
-  else if (res) page.location = res.url;
-  else page.close();
+  let res;
+  try {
+    res = await call('/api/spotify/login' + who(), { method: 'POST', body: JSON.stringify({ member: join === true && !!(last.spotify || {}).login }) });
+  } catch (err) { if (page) page.close(); return say(err.message); }
+  localStorage.spotifyPending = JSON.stringify({ id: res.id, since: Date.now(), home: !$('picker').open });
+  if (page) page.location = res.url;
+  else location.href = res.url;
+  awaitSpotify();
+}
+async function awaitSpotify() {
+  const mine = ++connecting;
+  while (mine === connecting && localStorage.spotifyPending) {
+    const { id, since, home } = JSON.parse(localStorage.spotifyPending);
+    if (Date.now() - since > 15 * 60000) {  // given up: a household member's unfinished login is taken away again
+      delete localStorage.spotifyPending;
+      if (id) call('/api/spotify/forget', { method: 'POST', body: JSON.stringify({ id }) }).catch(() => {});
+      return;
+    }
+    let r;
+    try { r = await call('/api/spotify/paired', { method: 'POST', body: JSON.stringify({ id }) }); }
+    catch (err) { delete localStorage.spotifyPending; return say(err.message); }
+    if (mine !== connecting) return;
+    if (r.done) {
+      delete localStorage.spotifyPending;
+      if (r.id) localStorage.spotifyMe = r.id; else delete localStorage.spotifyMe;
+      render(await call('/api/state' + who()));
+      // in the Spotify tab the list itself shows it
+      if ($('picker').open && tab === 'spotify') spotifyLook();
+      else if (home) say(t('spotifyConnected'));
+      return;
+    }
+    await new Promise(done => setTimeout(done, 2000));
+  }
+}
+$('homeSpotifyGo').onclick = connectSpotify;
+$('homeSpotifyLater').onclick = () => { localStorage.spotifyLater = 1; $('homeSpotify').hidden = true; };
+$('whoseGo').onclick = () => connectSpotify(true);
+$('menuSpotify').onclick = async () => {
+  if (!confirm(t(me() ? 'spotifyDisconnectMine' : 'spotifyDisconnectAll'))) return;
+  try {
+    // someone's own account on this device goes alone; otherwise the one the speakers play with, and all with it
+    const state = await call('/api/spotify/' + (me() ? 'forget' : 'logout') + who(), { method: 'POST', body: JSON.stringify({ id: me() }) });
+    delete localStorage.spotifyMe;
+    render(state);
+    say(t('spotifyDisconnected'));
+  } catch (err) { say(err.message); }
 };
-$('spotifyFinish').onclick = () => spotifyCall('finish', { answer: $('spotifyAnswer').value });
-$('spotifyOut').onclick = () => spotifyCall('logout');
-$('spotifyClose').onclick = () => $('spotify').close();
-$('spotify').onclick = e => { e.stopPropagation(); if (e.target === $('spotify')) $('spotify').close(); };
 $('qrClose').onclick = () => $('qr').close();
 $('qrPrint').onclick = () => print();
 $('qr').onclick = e => { if (e.target === $('qr')) $('qr').close(); };
@@ -1295,6 +1319,7 @@ try { remembered = JSON.parse(localStorage.state); } catch {}
 if (remembered && remembered.presets && remembered.presets.length && (!speaker || remembered.id === speaker)) render(remembered);
 else render({ loading: true, presets: [1, 2, 3, 4, 5, 6].map(id => ({ id, name: '', url: '', image: '' })) });
 load();
+if (localStorage.spotifyPending) awaitSpotify();
 </script>
 </body>
 </html>

@@ -314,7 +314,8 @@ def get_presets(host):
             if uri:
                 mode = st.get("mode") or spotify.get("modes", {}).get(uri)
                 slots[i].update(mode=mode if mode in folgen.MODES else "continue",
-                                episodes=bool(st.get("episodes", spotify.get("episodes", {}).get(uri, True))))
+                                episodes=bool(st.get("episodes", spotify.get("episodes", {}).get(uri, True))),
+                                account=str(st.get("account", "")))
     return [slots[i] for i in range(1, 7)]
 
 
@@ -335,7 +336,8 @@ def save_preset(host, i, wanted):
     url = str(wanted.get("url", "")).strip()
     image = str(wanted.get("image", "")).strip()
     if wanted.get("spotify"):
-        return save_spotify_preset(host, i, str(wanted["spotify"]), str(wanted.get("mode", "")), wanted.get("episodes"))
+        return save_spotify_preset(host, i, str(wanted["spotify"]), str(wanted.get("mode", "")), wanted.get("episodes"),
+                                   wanted.get("me"))
     if not url:
         api(host, "/removePreset", '<preset id="%d"></preset>' % i)
         log("cleared preset", i)
@@ -443,6 +445,8 @@ def migrate_presets(host):
 # ---------- Spotify ----------
 
 # The stored login: user, name, since, hosts, "linked" once go-librespot holds the credential;
+# "accounts" are household members who connected their own account to see their own library:
+# key -> {"user", "name", "since"}. Speakers play with the first login only.
 # "expired" once Spotify refuses it. The credential itself lives in go-librespot, not here.
 # "places" is where each playlist was left: playlist -> {"start", "track", "ms", "heard"}.
 # "modes" is what a preset plays when pressed: playlist -> "continue", "next" or "random"; "episodes" is
@@ -568,10 +572,17 @@ def spotify_famous():
     return famous["found"]
 
 
-def spotify_library():
+def account(key=""):
+    """(go-librespot, Spotify user) of a household member's own account, or of the first login when
+    that account is gone or none is named. A preset plays with the account of whoever set it."""
+    known = spotify.get("accounts", {}).get(key) if key else None
+    return (librespot.member(key), known["user"]) if known else (librespot.main, spotify.get("user", ""))
+
+
+def spotify_library(engine=librespot.main):
     """The playlists and albums in the library of whoever is logged in, playlists first, in their own order."""
     with ThreadPoolExecutor(2) as pool:
-        playlists, albums = pool.map(librespot.library, ("playlists", "albums"))
+        playlists, albums = pool.map(engine.library, ("playlists", "albums"))
     out = []
     for kind, items in (("playlist", playlists), ("album", albums)):
         for item in items:
@@ -597,12 +608,30 @@ def spotify_recents(host):
     return list(out.values())[:8]
 
 
-def spotify_find(q, host=None):
+def own_library(key):
+    """The library of a household member who connected their own Spotify account, or None when that is gone."""
+    if key not in spotify.get("accounts", {}):
+        return None
+    engine = librespot.member(key)
+    try:
+        if engine.start():
+            for _ in range(25):  # it logs in a moment after it has started
+                if engine.username():
+                    return spotify_library(engine)
+                time.sleep(0.2)
+    except Exception as e:
+        log("could not read the library of", spotify["accounts"][key]["name"], e)
+    return None
+
+
+def spotify_find(q, host=None, me=""):
     """What the Spotify tab lists: what the speaker played last, then the library of whoever is
-    logged in, else the well-known playlists.
+    logged in (of the household member `me`, if they connected their own account), else the
+    well-known playlists.
 
     q narrows the list down by name, or is the link of the one playlist or album wanted.
     """
+    mine = None
     if spotify_uri(q):
         found = [spotify_lookup(q)]
     else:
@@ -612,7 +641,9 @@ def spotify_find(q, host=None):
                 found = spotify_recents(host)
             except Exception as e:
                 log("could not read what the speaker played last:", e)
-        found += [f for f in (spotify_library() if linked() else spotify_famous()) if f["uri"] not in {r["uri"] for r in found}]
+        mine = own_library(me) if me and linked() else None
+        library = mine if mine is not None else spotify_library() if linked() else spotify_famous()
+        found += [f for f in library if f["uri"] not in {r["uri"] for r in found}]
         found = [dict(f) for f in found if q.lower() in f["name"].lower()]
 
     def fill(f):
@@ -625,7 +656,7 @@ def spotify_find(q, host=None):
     with ThreadPoolExecutor(6) as pool:
         for item, n in zip(found, pool.map(fill, found)):
             item["folgen"] = n
-    return {"found": found}
+    return {"found": found, "me": me if me in spotify.get("accounts", {}) else ""}
 
 
 listed = {}  # playlist or album -> (when read, its tracks, whether more than the first 100 were asked for)
@@ -642,7 +673,7 @@ def spotify_shown(uri):
             for t in entity.get("trackList") or [] if t.get("isPlayable", True)]
 
 
-def spotify_tracks(uri, whole=False):
+def spotify_tracks(uri, whole=False, engine=librespot.main):
     """The tracks of a playlist or album: all of them with whole, which takes the login, else the first 100."""
     had = listed.get(uri)
     if had and time.time() - had[0] < 6 * 3600 and (had[2] or not whole):
@@ -650,7 +681,7 @@ def spotify_tracks(uri, whole=False):
     tracks = None
     if whole and linked():
         try:
-            every = librespot.tracks(uri)
+            every = engine.tracks(uri)
             # That list has the tracks this country may not hear too, which the speaker skips: a preset
             # then starts further down. What Spotify shows to anyone leaves them out, for the first 100.
             try:
@@ -670,9 +701,9 @@ def spotify_tracks(uri, whole=False):
     return tracks
 
 
-def spotify_folgen(uri, whole=False):
+def spotify_folgen(uri, whole=False, engine=librespot.main):
     try:
-        return folgen.detect(spotify_tracks(uri, whole))
+        return folgen.detect(spotify_tracks(uri, whole, engine))
     except Exception:
         return []
 
@@ -686,13 +717,13 @@ def listed_at(tracks, track, name):
     return -1
 
 
-def start_at(uri, mode, place, episodes=True):
+def start_at(uri, mode, place, episodes=True, engine=librespot.main):
     """(track, ms) a pressed preset starts with; the track is None for the playlist's first.
 
     Without episodes, or when the playlist is not made of them, it is taken track by track: the next
     one, or a random one.
     """
-    tracks = spotify_tracks(uri, True)
+    tracks = spotify_tracks(uri, True, engine)
     uris = [t["uri"] for t in tracks]
     found = episodes and folgen.detect(tracks) or [{"start": i, "end": i + 1} for i in range(len(tracks))]
     left = listed_at(tracks, place.get("track"), place.get("name"))
@@ -710,9 +741,20 @@ def folge(uri, mode, track, name, place):
     return to or track, ms  # at its first track the speaker is there already
 
 
-def save_spotify_preset(host, i, link, mode="", episodes=None):
-    found = spotify_lookup(link)
-    uri = found["uri"]
+def save_spotify_preset(host, i, link, mode="", episodes=None, me=None):
+    """me: the household member's account it is to play with, "" for the first login; None leaves it as it is."""
+    uri = spotify_uri(link)
+    if me is None:
+        me = next((p.get("account", "") for p in get_presets(host) if p["id"] == i and spotify_uri(p["spotify"]) == uri), "")
+    if me not in spotify.get("accounts", {}):
+        me = ""
+    try:
+        found = spotify_lookup(link)
+    except Told:
+        # a private playlist: Spotify tells nobody about it but its owner
+        found = next((f for f in spotify_library(account(me)[0]) if f["uri"] == uri), None) if me else None
+        if not found:
+            raise
     if mode not in folgen.MODES:
         mode = spotify.get("modes", {}).get(uri, "continue")
     if episodes is None:
@@ -722,39 +764,41 @@ def save_spotify_preset(host, i, link, mode="", episodes=None):
             spotify.setdefault("modes", {})[uri] = mode
             spotify.setdefault("episodes", {})[uri] = bool(episodes)
             keep()
-    store_spotify(host, i, found["name"], uri, found["image"], linked() and setup_state(host)["ok"], mode, bool(episodes))
+    store_spotify(host, i, found["name"], uri, found["image"], linked() and setup_state(host)["ok"], mode, bool(episodes), me)
     log("stored preset", i, found["name"], found["uri"])
     wake.set()
 
 
-def store_spotify(host, i, name, uri, image, ours, mode="continue", episodes=True):
+def store_spotify(host, i, name, uri, image, ours, mode="continue", episodes=True, me=""):
     """Store a playlist or album on a preset: as a station of this service (ours), which then starts it
     where the preset is to go on, or as the speaker's own Spotify item, which it starts at the first track."""
     if ours:
         data = base64.urlsafe_b64encode(json.dumps(
-            {"name": name, "imageUrl": image, "spotify": uri, "mode": mode, "episodes": episodes}).encode()).decode()
+            dict({"name": name, "imageUrl": image, "spotify": uri, "mode": mode, "episodes": episodes},
+                 **({"account": me} if me else {}))).encode()).decode()
         return api(host, "/storePreset",
                    '<preset id="%d"><ContentItem source="LOCAL_INTERNET_RADIO" type="stationurl" location=%s '
                    'sourceAccount="" isPresetable="true"><itemName>%s</itemName>'
                    "<containerArt>%s</containerArt></ContentItem></preset>"
                    % (i, quoteattr(STATION + data), escape(name), escape(image)))
-    account = spotify_account(host)
-    if not account and linked():
+    has = spotify_account(host)
+    if not has and linked():
         speaker_login(host)
-        account = spotify_account(host)
-    if not account:
+        has = spotify_account(host)
+    if not has:
         raise Told("spotifyAccount", "This speaker has no Spotify account. Play something to it from the Spotify app, then try again.")
     api(host, "/storePreset",
         '<preset id="%d"><ContentItem source="SPOTIFY" type="uri" location=%s sourceAccount=%s '
         'isPresetable="true"><itemName>%s</itemName><containerArt>%s</containerArt></ContentItem></preset>'
-        % (i, quoteattr(uri), quoteattr(account[0]), escape(name), escape(image)))
+        % (i, quoteattr(uri), quoteattr(has[0]), escape(name), escape(image)))
 
 
 def restore_spotify(host, ours):
     """Store the speaker's Spotify presets the other way: as stations of this service, or as its own items."""
     for p in get_presets(host):
         if p["spotify"] and p["native"] == ours:
-            store_spotify(host, p["id"], p["name"], spotify_uri(p["spotify"]), p["image"], ours, p["mode"], p["episodes"])
+            store_spotify(host, p["id"], p["name"], spotify_uri(p["spotify"]), p["image"], ours, p["mode"], p["episodes"],
+                          p.get("account", ""))
             log("preset", p["id"], "on", host, "is now", "started by this service" if ours else "the speaker's own Spotify item")
 
 
@@ -763,43 +807,115 @@ def linked():
     return bool(spotify.get("linked"))
 
 
-def spotify_authorize():
-    """Spotify's login page, via the bundled go-librespot and its first-party client (no app to register)."""
-    url = ""
-    if librespot.start():
-        url, redirect = librespot.auth_url()
-        if not url:  # it still holds a login (the one that ran out, or one this service lost track of)
-            librespot.logout()
-            if librespot.start():
-                url, redirect = librespot.auth_url()
-    if not url:
+joining = {}  # key -> name of a household member whose login is under way
+
+
+def spotify_pair(name, member):
+    """Start a Spotify login and return {"id", "url", "code"}: the address at Spotify where it is confirmed.
+
+    It goes through the bundled go-librespot and Spotify's own client, so there is no app to register.
+    The first login is the account the speakers play with (id ""). With member, someone else in the
+    household connects their own account, to see their own library on the page.
+    """
+    key = os.urandom(6).hex() if member and linked() else ""
+    engine = librespot.member(key) if key else librespot.main
+    pair = engine.pairing() if engine.start() else None
+    if not pair and not key and engine.start():  # it still holds a login: one that ran out, or one this service lost track of
+        engine.logout()
+        with lock:
+            spotify.pop("linked", None)
+            keep()
+        pair = engine.pairing() if engine.start() else None
+    if not pair:
+        if key:
+            engine.forget()
         raise Told("spotifyHelper", "The Spotify login is not available: go-librespot is not running.")
     with lock:
-        spotify["redirect"] = redirect
-    return url
+        if key:
+            joining[key] = name
+        else:
+            spotify["pairing"] = name or True
+    return dict(pair, id=key)
 
 
-def spotify_finish(answer=""):
-    """Complete the login, from the address the browser was sent to after the Spotify login.
+def spotify_paired(key):
+    """How a login started with spotify_pair stands: {"done", "id", "name"}, and until it is done "url" and "code"."""
+    if not key:
+        if not linked():
+            spotify_finish()
+        if linked():
+            return {"done": True, "id": "", "name": spotify.get("name", "")}
+        engine = librespot.main
+    else:
+        known = spotify.get("accounts", {}).get(key)
+        if known:
+            return {"done": True, "id": key, "name": known["name"]}
+        if key not in joining:
+            raise Told("spotifyGone", "That Spotify login was not started here. Start it again.")
+        engine = librespot.member(key)
+        user = engine.username()
+        if user:
+            with lock:
+                name = joining.pop(key, "") or user
+                accounts = spotify.setdefault("accounts", {})
+                # the same account again, from another phone: no second process for it
+                same = "" if user == spotify.get("user") else next((k for k, a in accounts.items() if a["user"] == user), None)
+                if same is None:
+                    accounts[key] = {"user": user, "name": name, "since": time.time()}
+                    same = key
+                keep()
+            if same != key:
+                engine.forget()
+            log("Spotify library of", name, "connected")
+            return {"done": True, "id": same, "name": accounts[same]["name"] if same else spotify.get("name", "")}
+    if not engine.alive():  # the code ran out, and go-librespot ended with it
+        engine.start()
+    return dict(engine.pairing() or {}, done=False, id=key)
 
-    Without an address: take over a login that reached go-librespot directly, which is
-    what happens when the browser runs on the same machine as this service.
-    """
-    redirect = spotify.get("redirect", "")
-    if answer:
-        try:
-            librespot.finish(answer)
-        except ValueError:
-            raise Told("spotifyAnswer", "Paste the whole address the browser shows after the Spotify login. It starts with "
-                       + redirect + "?code=", redirect + "?code=")
+
+def spotify_forget(key):
+    """Remove a household member's own Spotify account from this service."""
+    with lock:
+        gone = spotify.get("accounts", {}).pop(key, None)
+        joining.pop(key, None)
+        keep()
+    try:
+        librespot.member(key).forget()
+    except ValueError:
+        pass
+    if gone:
+        log("Spotify library of", gone["name"], "removed")
+
+
+def spotify_free():
+    """Whether the account just logged in is a free one, which a speaker cannot play with. Unknown counts as not."""
+    try:
+        req = urllib.request.Request("https://spclient.wg.spotify.com/melody/v1/product_state?market=from_token",
+                                     headers={"Authorization": "Bearer " + librespot.token()})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return str(json.loads(r.read()).get("product", "")).lower() in ("free", "open")
+    except Exception as e:
+        log("could not ask Spotify for the kind of account:", e)
+        return False
+
+
+def spotify_finish():
+    """Take over the login once go-librespot has it: the account the speakers play with."""
     me = librespot.username()
     if not me:
         return
+    if spotify_free():
+        librespot.logout()
+        with lock:
+            spotify.pop("pairing", None)
+        log("Spotify login refused: a free account")
+        raise Told("spotifyPremium", "This Spotify account has no Premium. The speaker can only play with a Premium account.")
     with lock:
-        hosts, places, modes = spotify.get("hosts", []), spotify.get("places", {}), spotify.get("modes", {})
-        episodes = spotify.get("episodes", {})
+        kept = {k: spotify.get(k, {}) for k in ("places", "modes", "episodes", "accounts")}
+        hosts, name = spotify.get("hosts", []), spotify.get("pairing")
         spotify.clear()
-        spotify.update(places=places, modes=modes, episodes=episodes, user=me, name=me, since=time.time(), hosts=hosts, linked=True)
+        spotify.update(kept, user=me, name=name if isinstance(name, str) and name else me, since=time.time(),
+                       hosts=hosts, linked=True)
         access.update(token="", until=0.0)
         keep()
     log("Spotify login stored for", spotify["name"])
@@ -807,8 +923,16 @@ def spotify_finish(answer=""):
     wake.set()
 
 
-def spotify_access():
+member_access = {}  # household member's key -> (token, until)
+
+
+def spotify_access(key=""):
     """A fresh Spotify access token, minted by go-librespot from the stored credential."""
+    if key:
+        had = member_access.get(key)
+        if not had or time.time() > had[1]:
+            had = member_access[key] = (account(key)[0].token(), time.time() + 3000)
+        return had[0]
     with lock:
         if access["token"] and time.time() < access["until"]:
             return access["token"]
@@ -833,15 +957,18 @@ def zc(host, fields=None):
 
 
 logging_in = threading.Lock()
+logged = {}  # host -> the Spotify user it was last handed
 
 
-def speaker_login(host):
-    """Hand the speaker the stored Spotify login, as the Spotify app does when the speaker is picked there."""
+def speaker_login(host, key=""):
+    """Hand the speaker a stored Spotify login, as the Spotify app does when the speaker is picked there:
+    that of the first login, or of the household member whose preset was pressed."""
+    user = account(key)[1]
     with logging_in:
-        if time.time() - primed.get(host, 0) < 10:
+        if time.time() - primed.get(host, 0) < 10 and logged.get(host) == user:
             return  # the keeper and a pressed preset want it at the same moment
-        primed[host] = time.time()
-    done = zc(host, {"action": "addUser", "userName": spotify["user"], "blob": spotify_access(),
+        primed[host], logged[host] = time.time(), user
+    done = zc(host, {"action": "addUser", "userName": user, "blob": spotify_access(key if user != spotify.get("user") else ""),
                      "clientKey": "", "tokenType": "accesstoken"})
     if done.get("status") != 101:
         raise ValueError("the speaker refused the Spotify login (%s %s)" % (done.get("status"), done.get("statusString")))
@@ -850,7 +977,7 @@ def speaker_login(host):
         raise ValueError("the speaker did not take over the Spotify login")
     primed[host] = time.time()
     refused.pop(host, None)
-    log("logged speaker", host, "in to Spotify as", spotify["name"])
+    log("logged speaker", host, "in to Spotify as", user)
 
 
 def spotify_keeper():
@@ -875,14 +1002,16 @@ def spotify_keeper():
                 watched[host] = uris
                 native[host] = {spotify_uri(p["spotify"]) for p in presets if p["native"]}
                 mine.append(host)
-                for uri in uris:
-                    spotify_folgen(uri, True)  # read ahead: a pressed preset must not wait for it
+                for p in presets:  # read ahead: a pressed preset must not wait for it
+                    spotify_folgen(spotify_uri(p["spotify"]), True, account(p.get("account", ""))[0])
                 user = zc(host).get("activeUser")
                 playing = ET.fromstring(api(host, "/now_playing")).get("source") == "SPOTIFY"
                 # the login handed over lasts an hour; renew it while nothing is playing
-                if not user or (user == spotify["user"] and not playing and time.time() - primed.get(host, 0) > 2700):
+                ours = {spotify["user"]: ""}
+                ours.update({a["user"]: key for key, a in spotify.get("accounts", {}).items()})
+                if not user or (user in ours and not playing and time.time() - primed.get(host, 0) > 2700):
                     try:
-                        speaker_login(host)
+                        speaker_login(host, ours.get(user, ""))
                     except (urllib.error.HTTPError, ConnectionError):
                         if not user:
                             raise
@@ -927,7 +1056,7 @@ def pressed(client, uri):
     return hosts[0] if len(hosts) == 1 else having[0] if having else client
 
 
-def begin(host, uri, mode, episodes):
+def begin(host, uri, mode, episodes, key=""):
     """Start a preset's playlist on the speaker, where the preset is to go on: at the track, and moved
     to the place while it still loads.
 
@@ -940,12 +1069,13 @@ def begin(host, uri, mode, episodes):
     mine = begun[host] = {"uri": uri, "at": time.time(), "lock": was["lock"] if was else threading.Lock()}
     settle[host] = time.time() + 30
     current[host] = uri
+    engine, user = account(key)
     place = spotify.setdefault("places", {}).setdefault(uri, {})
     found, chosen = [], dict(place)  # what was heard is only noted once the choice is played
 
     def choose():
         try:
-            found.append(start_at(uri, mode, chosen, episodes))
+            found.append(start_at(uri, mode, chosen, episodes, engine))
         except Exception as e:
             log("could not read the tracks of", uri, e)
     # a long playlist that is not read yet takes half a minute; the press does not wait for that
@@ -960,15 +1090,15 @@ def begin(host, uri, mode, episodes):
             try:
                 info = zc(host)
                 devices[host] = info["deviceID"]
-                if info.get("activeUser") != spotify.get("user"):  # nobody, or someone who played to it from their phone
-                    speaker_login(host)
+                if info.get("activeUser") != user:  # nobody, another preset's account, or someone's phone
+                    speaker_login(host, key)
             except OSError:
                 if host not in devices:
                     raise
             fields = dict({"uri": uri}, **({"skip_to_uri": track} if track else {}))
             for left in range(7, -1, -1):
                 try:
-                    librespot.command(devices[host], "play", **fields)
+                    engine.command(devices[host], "play", **fields)
                     break
                 except OSError:  # Spotify takes a moment to list a speaker that was just logged in
                     if not left:
@@ -983,7 +1113,7 @@ def begin(host, uri, mode, episodes):
                 if now.get("source") == "SPOTIFY" and now.findtext("trackID"):
                     break
                 time.sleep(0.1)
-            librespot.command(devices[host], "seek_to", position=ms)
+            engine.command(devices[host], "seek_to", position=ms)
             if found:
                 place.update(heard=chosen.get("heard", []), **({"track": track, "name": "", "ms": ms} if track else {}))
             log("preset on", host, "starts", uri, "at", track or "its first track", "%d s in (%s)" % (ms // 1000, mode))
@@ -1218,7 +1348,8 @@ def station(data, base, client):
         if not linked():
             raise LookupError("nobody is logged in to Spotify")
         mode = st.get("mode") if st.get("mode") in folgen.MODES else "continue"
-        threading.Thread(target=begin, args=(pressed(client, uri), uri, mode, bool(st.get("episodes", True))),
+        threading.Thread(target=begin, args=(pressed(client, uri), uri, mode, bool(st.get("episodes", True)),
+                                             str(st.get("account", ""))),
                          daemon=True).start()
         url = base + SILENCE  # until the speaker has switched to Spotify
     else:
@@ -1526,12 +1657,11 @@ class Handler(BaseHTTPRequestHandler):
             account = spotify_account(sp["host"])
         except Exception:
             account = None
-        if spotify.get("redirect") and not linked():  # a login is under way
-            spotify_finish()
         out["spotify"] = {"account": bool(account), "login": spotify.get("name", "") if linked() else "",
+                          # the name someone typed at the login; Spotify's own id for an account says nothing
+                          "name": spotify.get("name", "") if linked() and spotify.get("name") != spotify.get("user") else "",
                           "expired": bool(spotify.get("expired")),
-                          "problem": refused.get(sp["host"], ""),
-                          "redirect": spotify.get("redirect", "")}
+                          "problem": refused.get(sp["host"], "")}
         return out
 
     def silence(self, head_only=False):
@@ -1629,7 +1759,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path.startswith("/api/spotify?"):
             try:
                 sp = self.speaker()
-                self.reply(200, spotify_find(self.query().get("q", [""])[0].strip(), sp and sp["host"]))
+                self.reply(200, spotify_find(self.query().get("q", [""])[0].strip(), sp and sp["host"],
+                                             self.query().get("me", [""])[0]))
             except ValueError as e:
                 self.reply(400, {"error": str(e), "code": getattr(e, "code", "")})
             except Exception as e:
@@ -1668,16 +1799,21 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.startswith("/api/spotify/"):
             try:
+                told = json.loads(body or b"{}")
                 if path == "/api/spotify/login":
-                    return self.reply(200, {"url": spotify_authorize()})
-                if path == "/api/spotify/finish":
-                    spotify_finish(str(json.loads(body).get("answer", "")))
+                    return self.reply(200, spotify_pair(str(told.get("name", "")).strip()[:40], bool(told.get("member"))))
+                if path == "/api/spotify/paired":
+                    return self.reply(200, spotify_paired(str(told.get("id", ""))))
+                if path == "/api/spotify/forget":
+                    spotify_forget(str(told.get("id", "")))
                 elif path == "/api/spotify/logout":
                     for sp in list(speakers.values()):  # without the login this service cannot start them
                         try:
                             restore_spotify(sp["host"], False)
                         except Exception as e:
                             log("could not hand the Spotify presets back to", sp["name"], e)
+                    for key in list(spotify.get("accounts", {})):
+                        spotify_forget(key)
                     librespot.logout()
                     with lock:
                         hosts = spotify.get("hosts", [])
@@ -1747,6 +1883,14 @@ if __name__ == "__main__":
     threading.Thread(target=discover, args=([],), daemon=True).start()
     threading.Thread(target=keep_in_sync, daemon=True).start()
     librespot.LOG = log
+    librespot.WANTED = lambda: list(spotify.get("accounts", {}))
+    # what is left of household members' logins that were never finished, or were removed while this was down
+    for key in os.listdir(os.path.join(librespot.ROOT, "accounts")) if os.path.isdir(os.path.join(librespot.ROOT, "accounts")) else ():
+        if key not in spotify.get("accounts", {}):
+            try:
+                librespot.member(key).forget()
+            except ValueError:
+                pass
     threading.Thread(target=librespot.supervise, daemon=True).start()
     threading.Thread(target=spotify_keeper, daemon=True).start()
     threading.Thread(target=spotify_resumer, daemon=True).start()

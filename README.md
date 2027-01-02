@@ -154,14 +154,15 @@ Hold a key, switch to **Spotify** at the top and pick a playlist or album: what 
   <img src="docs/episodes.png" width="260" alt="Spotify search with playlists marked as made of episodes">
 </p>
 
-The speaker plays Spotify itself, but it forgets its Spotify login whenever it restarts, and also when it stops playing Spotify. Bose's servers used to renew it; now the speaker only gets it back when someone picks it in the Spotify app. So that the buttons work without a phone, this service hands the login to the speaker instead. Menu (top right) → **Spotify** walks you through it, once:
+The speaker plays Spotify itself, but it forgets its Spotify login whenever it restarts, and also when it stops playing Spotify. Bose's servers used to renew it; now the speaker only gets it back when someone picks it in the Spotify app. So that the buttons work without a phone, this service hands the login to the speaker instead. **Connect with Spotify**, below the speaker and in the Spotify tab, does that once:
 
-1. Press **Log in with Spotify** and log in (your account needs Premium).
-2. The browser then shows a page that does not load. Copy its address and paste it into the page.
+1. Press **Connect with Spotify** (your account needs Premium). Spotify opens in a new tab.
+2. Confirm there. Spotify calls what it connects "Spotify for Desktop"; that is this service. Back on the page, the buttons are ready.
 
 What to know:
 
 - **No Spotify app to register:** the login runs through [go-librespot](https://github.com/devgianlu/go-librespot), which is built into the Docker image and logs in the way Spotify's own apps do. Spotify does not offer this to other software, so a change on Spotify's side can stop it until this service is updated. The other install packages do not contain go-librespot yet; there the page says that the login is not available.
+- **Everyone their own account:** the first login is the household's shared one. Someone else presses **Not you?** below the search field and confirms with their own Spotify account; from then on their phone lists their own playlists, and a preset they put on a button plays with their account, private playlists included. Spotify plays one thing at a time per account, so a button only stops what the person who set it is listening to elsewhere, not anyone else. **Disconnect Spotify** in the menu, on their phone, removes their account again, and their presets then play with the shared one; on any other device it disconnects the shared account and all others with it.
 - **Without this login** the well-known playlists can still be put on a button, but they only play while the speaker is logged in from the Spotify app, and your library is not listed.
 - **What a press plays:** above the list, the Spotify tab has two settings for the preset: whether each press goes on **where it stopped**, plays **the next** or **a random one**, and whether that goes by **whole episodes**. They are kept in the preset on the speaker and can be changed at any time. Random plays everything once before something comes again.
 - **How a press starts:** left to itself, the speaker starts a Spotify preset at its first track. So with the login, the button is stored as a station of this service: a press asks here, and the service starts the playlist on the speaker at the right track and place. That takes two to four seconds of silence, and nothing of another track is heard. The service has to be running for the button to work, and the SoundTouch app shows the button as a station.
@@ -171,7 +172,7 @@ What to know:
 - **Speakers with a Spotify preset** are asked every few seconds what they play, and logged in again when needed. Speakers without one are left alone.
 - **One device at a time:** pressing the button stops Spotify elsewhere on the same account.
 - **Sync presets** leaves Spotify presets alone, since they belong to one speaker's Spotify account.
-- **Log out** in the same menu removes the stored login and turns the buttons back into the speaker's own Spotify presets.
+- **Disconnect Spotify** in the menu removes the stored login and turns the buttons back into the speaker's own Spotify presets.
 
 ## How it works
 

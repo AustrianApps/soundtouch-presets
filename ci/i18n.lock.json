@@ -96,7 +96,7 @@
   "spotify.playlist": "Playlist",
   "spotify.album": "Album",
   "spotifyRecent": "Played recently",
-  "spotifyNoAccount": "This speaker has no Spotify account. Play something to it from the Spotify app once, then reload this page.",
+  "spotifyNoAccount": "This speaker has no Spotify account yet. Log in to Spotify here, or play something to it from the Spotify app once and reload this page.",
   "spotifyUntilRestart": "Spotify presets stop working when the speaker restarts.",
   "spotifySetUp": "Set up Spotify",
   "spotifyExpired": "The Spotify login has run out, so Spotify presets stop working when the speaker restarts.",

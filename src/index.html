@@ -814,9 +814,16 @@ async function spotifyLook() {
   const mine = ++seq, sp = last.spotify || {}, q = $('sUrl').value.trim(), hint = $('hint');
   stopPreview();
   hint.className = '';
-  $('sUrl').disabled = !sp.account;
+  const able = sp.account || sp.login;  // with the login this service gives the speaker its Spotify account
+  $('sUrl').disabled = !able;
   $('play').hidden = !sp.login;  // only with the login can this service choose where a preset starts
-  if (!sp.account) { $('cards').replaceChildren(); return void (hint.textContent = t('spotifyNoAccount')); }
+  if (!able) {
+    const go = el('button', 'plain', t('spotifySetUp'));
+    go.onclick = openSpotify;
+    hint.textContent = t('spotifyNoAccount') + ' ';
+    hint.append(go);
+    return void $('cards').replaceChildren();
+  }
   hint.textContent = t('loading');
   let res;
   try {

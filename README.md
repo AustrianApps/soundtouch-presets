@@ -146,7 +146,7 @@ The web page itself may be put behind an https reverse proxy if you like. It has
 
 ## Spotify presets
 
-Experimental: tried on one SoundTouch Portable so far, [reports](#help-wanted-other-speakers) are welcome. It needs Spotify Premium and a speaker that knows your Spotify account, from the old SoundTouch app or because you have played to it from the Spotify app.
+Experimental: tried on one SoundTouch Portable so far, [reports](#help-wanted-other-speakers) are welcome. It needs Spotify Premium.
 
 Hold a key, switch to **Spotify** at the top and pick a playlist or album: what the speaker played last comes first, then the playlists and albums of your Spotify library. Typing narrows the list down, and a pasted Spotify link shows that one playlist or album.
 

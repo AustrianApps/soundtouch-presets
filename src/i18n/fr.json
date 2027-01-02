@@ -96,7 +96,7 @@
   "spotify.playlist": "Playlist",
   "spotify.album": "Album",
   "spotifyRecent": "Écouté récemment",
-  "spotifyNoAccount": "Cette enceinte n’a pas de compte Spotify. Lancez une fois une lecture dessus depuis l’app Spotify, puis rechargez cette page.",
+  "spotifyNoAccount": "Cette enceinte n’a pas encore de compte Spotify. Connectez-vous à Spotify ici, ou lisez une fois quelque chose dessus depuis l’app Spotify, puis rechargez cette page.",
   "spotifyUntilRestart": "Les presets Spotify cessent de fonctionner quand l’enceinte redémarre.",
   "spotifySetUp": "Configurer Spotify",
   "spotifyExpired": "La connexion Spotify a expiré : les presets Spotify cessent de fonctionner quand l’enceinte redémarre.",

@@ -96,7 +96,7 @@
   "spotify.playlist": "Playlist",
   "spotify.album": "Album",
   "spotifyRecent": "Zuletzt gehört",
-  "spotifyNoAccount": "Dieser Lautsprecher kennt kein Spotify-Konto. Spiel einmal aus der Spotify-App etwas darauf ab und lade diese Seite neu.",
+  "spotifyNoAccount": "Dieser Lautsprecher hat noch kein Spotify-Konto. Melde dich hier bei Spotify an, oder spiele einmal etwas aus der Spotify-App darauf ab und lade diese Seite neu.",
   "spotifyUntilRestart": "Spotify-Presets funktionieren nicht mehr, sobald der Lautsprecher neu startet.",
   "spotifySetUp": "Spotify einrichten",
   "spotifyExpired": "Die Spotify-Anmeldung ist abgelaufen. Spotify-Presets funktionieren nicht mehr, sobald der Lautsprecher neu startet.",

@@ -960,7 +960,7 @@ def begin(host, uri, mode, episodes):
             try:
                 info = zc(host)
                 devices[host] = info["deviceID"]
-                if not info.get("activeUser"):
+                if info.get("activeUser") != spotify.get("user"):  # nobody, or someone who played to it from their phone
                     speaker_login(host)
             except OSError:
                 if host not in devices:

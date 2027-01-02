@@ -96,7 +96,7 @@
   "spotify.playlist": "Playlist",
   "spotify.album": "Álbum",
   "spotifyRecent": "Reproducido hace poco",
-  "spotifyNoAccount": "Este altavoz no tiene cuenta de Spotify. Reproduce algo en él desde la app de Spotify una vez y recarga esta página.",
+  "spotifyNoAccount": "Este altavoz aún no tiene cuenta de Spotify. Inicia sesión en Spotify aquí, o reproduce algo en él desde la app de Spotify una vez y recarga esta página.",
   "spotifyUntilRestart": "Los presets de Spotify dejan de funcionar cuando el altavoz se reinicia.",
   "spotifySetUp": "Configurar Spotify",
   "spotifyExpired": "La sesión de Spotify ha caducado, así que los presets de Spotify dejan de funcionar cuando el altavoz se reinicia.",
